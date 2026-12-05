@@ -57,6 +57,29 @@ h1,h2,.title{font-family:"Dela Gothic One","Noto Sans JP",sans-serif;font-weight
 .rbody{flex:1;overflow-y:auto;background:#111;scrollbar-width:none}
 .rbody .pg{padding:0;width:100%;aspect-ratio:3/4.2;border-bottom:0}
 .rbody .pg svg{border:0;border-radius:0}
+/* 実データ(works.json)の画像表示用。ダミー作品はSVG、実データは<img>で表示する */
+/* 画像は .ph(プレースホルダー)で包む。.ph は白い背景に「読み込み中」と表示しておき、
+   画像が読み終わったら(.ok)画像を重ねて見せる。読み込みに失敗した画像は透明のままなので、
+   ブラウザの「画像が壊れたアイコン」は表示されず、白地に「読み込み中」が見え続ける */
+.ph{position:relative;display:block;width:100%;height:100%;background:#fff;overflow:hidden}
+.ph::before{content:"読み込み中";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;color:#5b6170}
+.ph img{position:relative;display:block;width:100%;height:100%;opacity:0;transition:opacity .2s}
+.ph img.ok{opacity:1}
+.card .cv img{object-fit:cover}
+.pages .pg .ph{border-radius:4px;border:2px solid #f1f3f8}
+.pages .pg img{object-fit:contain}
+.rbody .pg.real{aspect-ratio:auto}
+/* リーダーは画像の縦横比で高さを決める(.ph の aspect-ratio は img() で画像サイズから入れる) */
+.rbody .pg.real .ph{height:auto}
+.rbody .pg.real img{height:auto}
+/* 画像の表示を断念したときの通知(ポップアップ)。下のタブの少し上に出し、数秒で自動的に消える */
+.toast{position:absolute;left:12px;right:12px;bottom:64px;z-index:20;display:flex;align-items:center;gap:10px;
+  padding:12px 14px;border-radius:10px;background:#101218;color:#f1f3f8;font-size:13px;line-height:1.5;
+  box-shadow:0 6px 20px rgba(0,0,0,.3);opacity:0;transform:translateY(10px);pointer-events:none;transition:opacity .2s,transform .2s}
+.toast.on{opacity:1;transform:none;pointer-events:auto}
+.toast p{flex:1}
+.toast button{flex:none;background:var(--acc);color:var(--accfg);border:0;border-radius:99px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer}
+.toast .x{background:none;color:#a0a7b8;padding:8px 4px}
 .end{padding:28px 16px 40px;text-align:center;background:var(--bg)}
 .end p{font-size:13px;color:var(--sub);margin-bottom:12px}
 nav{display:flex;border-top:1px solid var(--line);background:var(--bar)}
@@ -82,50 +105,138 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
     <div class="rbar"><button id="rback">← 戻る</button><div class="rt" id="rtitle"></div></div>
     <div class="rbody" id="rbody"></div>
   </div>
+  <!-- 画像の表示を断念したときに出す通知。中身は notifyImgFailed() が入れる -->
+  <div class="toast" id="toast" role="status" aria-live="polite"><p id="toast-msg"></p><button id="toast-retry">再試行</button><button class="x" id="toast-close" aria-label="閉じる">✕</button></div>
   <nav>
     <button id="t-list" aria-current="true">一覧</button>
     <button id="t-feed" aria-current="false">発見</button>
   </nav>
 </div>
 <script>
-const WORKS=[
-["ネコと宇宙の郵便屋","SF",200,"月まで荷物を届ける猫の配達員。今日の宛先は、誰もいないはずの裏側。","ドン"],
-["放課後ブレードランナー","学園",350,"陸上部の転校生は、なぜか毎日同じ時間に消える。","ダッ"],
-["深夜のラーメン探偵","コメディ",20,"事件の鍵は、のびる前の一杯にある。","ズズ"],
-["隣の席の魔王さま","ファンタジー",280,"席替えで魔王の隣になった。勇者の私が最初に困ったこと。","ゴゴ"],
-["灯台守のレシピ","日常",160,"岬の灯台で、毎晩ひとつだけ料理を作る人の話。","コト"],
-["雨の日だけの探偵社","ミステリー",230,"依頼人は雨の日にしか現れない。傘の持ち主は誰か。","ザー"],
-["百年後の野球","SF",120,"ルールが変わった未来で、まだバットを振る少年。","カキーン"],
-["ひとり旅の妖怪","ファンタジー",320,"人間の電車に乗りたい。小さな妖怪の大冒険。","ガタン"],
-["図書室のゆうれい部","学園",260,"部員は幽霊だけ。顧問は、生きている私ひとり。","ヒソ"],
-["スパイは朝が弱い","コメディ",40,"世界を救う任務の日、目覚ましが鳴らなかった。","ハッ"]
-].map((w,i)=>({id:i,title:w[0],genre:w[1],hue:w[2],blurb:w[3],sfx:w[4],author:"サンプル作者"+(i+1)}));
-const LINES=["これが、最初の一通だった。","「間に合うか?」","……その夜、すべてが変わった。","「まだ終わってない!」","つづく"];
+// 作品データ。/data/works.json(実データ)を読み、なければ dummy.js(ダミー作品)を読む。起動処理は一番下
+let WORKS=[];
+// 実データを表示中なら true。描画関数はこれを見て <img>(実データ)と SVG(ダミー)を切り替える
+let REAL=false;
+// ダミー作品の絵を描く関数。dummy.js を読み込んだときだけ入る
+let art=null;
 
-function art(w,p,cover){
-  const h=w.hue,a=`hsl(${h} 70% 62%)`,b=`hsl(${(h+40)%360} 75% 88%)`,c=`hsl(${h} 45% 18%)`;
-  const id=`d${w.id}_${p}_${cover?1:0}`;
-  let rays="";for(let i=0;i<24;i++){const t=i/24*Math.PI*2,u=(i+.5)/24*Math.PI*2;rays+=`<path d="M150 190 L${150+400*Math.cos(t)} ${190+400*Math.sin(t)} L${150+400*Math.cos(u)} ${190+400*Math.sin(u)}Z" fill="${c}" opacity=".13"/>`}
-  const ex=(p*53+w.id*37)%90;
-  if(cover) return `<svg viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice"><defs><pattern id="${id}" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r="2.2" fill="${c}" opacity=".25"/></pattern></defs><rect width="300" height="400" fill="${b}"/><rect width="300" height="400" fill="url(#${id})"/><circle cx="150" cy="170" r="105" fill="${a}" stroke="${c}" stroke-width="5"/><text x="150" y="215" text-anchor="middle" font-family="Dela Gothic One,sans-serif" font-size="110" fill="#fff" stroke="${c}" stroke-width="5" paint-order="stroke">${w.sfx.slice(0,2)}</text><rect x="0" y="318" width="300" height="82" fill="${c}"/><text x="150" y="366" text-anchor="middle" font-family="Dela Gothic One,sans-serif" font-size="${w.title.length>9?19:24}" fill="#fff">${w.title}</text></svg>`;
-  const bubble=`<g transform="translate(${30+ex},${40+(p%2)*30})"><ellipse cx="90" cy="34" rx="84" ry="32" fill="#fff" stroke="${c}" stroke-width="3"/><text x="90" y="40" text-anchor="middle" font-family="Noto Sans JP,sans-serif" font-weight="700" font-size="13" fill="${c}">${LINES[(p+w.id)%LINES.length]}</text></g>`;
-  return `<svg viewBox="0 0 300 420" preserveAspectRatio="xMidYMid slice"><defs><pattern id="${id}" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="4.5" cy="4.5" r="1.8" fill="${c}" opacity=".28"/></pattern></defs><rect width="300" height="420" fill="${b}"/><rect y="${200+p*12}" width="300" height="220" fill="url(#${id})"/>${rays}<rect x="14" y="14" width="272" height="392" fill="none" stroke="${c}" stroke-width="4"/><circle cx="${110+ex}" cy="${230-p*8}" r="${58+p*6}" fill="${a}" stroke="${c}" stroke-width="4"/><circle cx="${95+ex}" cy="${220-p*8}" r="6" fill="${c}"/><circle cx="${128+ex}" cy="${220-p*8}" r="6" fill="${c}"/><text x="${215-ex/3}" y="${370}" text-anchor="middle" font-family="Dela Gothic One,sans-serif" font-size="64" fill="#fff" stroke="${c}" stroke-width="5" paint-order="stroke" transform="rotate(-8 215 370)">${w.sfx}</text>${bubble}</svg>`;
+// ===== ダミー作品の読み込み =====
+// ダミーのデータと絵を描くコードは dummy.js に分けてある。実データがあるときは読み込まないので通信も発生しない。
+function loadDummy(){
+  return new Promise(resolve=>{
+    const s=document.createElement("script");
+    // 先頭に / を付けない書き方にして、index.html と同じフォルダから読む。
+    // こうするとサイト上でも、index.html をファイルとして直接開いたとき(file:///)でもダミーが表示される
+    s.src="dummy.js";
+    s.onload=()=>{
+      const d=window.KOMAYOMI_DUMMY;
+      // dummy.js 側で id・タイトル・ジャンルなどを持つ形に整えてある
+      WORKS=d.works;
+      art=d.art;
+      resolve();
+    };
+    s.onerror=()=>resolve(); // dummy.js も読めなければ作品0件で表示する
+    document.head.appendChild(s);
+  });
 }
+
+// ===== 実データ(works.json)の読み込み =====
+// works.json は tools の `npm run cli -- export` が書き出す。形式:
+//   { generated, works:[{ slug, title, author, genre, blurb,
+//       cover:{src,w,h}, preview:[{no,src,w,h}], episodes:[{no,title,pages:[{no,src,w,h}]}] }] }
+// 作品が1つ以上あれば実データに切り替える。ファイルがない・壊れている・0件なら何もしない(起動処理がダミーを読む)。
+async function loadWorks(){
+  try{
+    // dummy.js と同じく、index.html と同じフォルダを基準に読む(ファイルとして直接開いたときは読めないので、ダミー表示になる)
+    const res=await fetch("data/works.json",{cache:"no-cache"});
+    // Cloudflare Pages はファイルがないとき index.html を 200 で返すので、ステータスだけでなく種類(JSONか)も確認する
+    if(!res.ok||!(res.headers.get("content-type")||"").includes("json"))return;
+    const data=await res.json();
+    if(!Array.isArray(data.works)||!data.works.length)return;
+    // 画面側は配列の番号(id)で作品を指すので、読み込み順に id を振り直す
+    WORKS=data.works.map((w,i)=>({...w,id:i}));
+    REAL=true;
+  }catch(e){/* 読み込み失敗時は REAL=false のまま(起動処理がダミーを読む) */}
+}
+
+// 作品データは作者が入力した文字なので、HTMLに埋め込む前に記号を無害化する
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+// 実データの画像タグ。width/height と aspect-ratio を入れておくと読み込み前から場所が確保され、画面がガタつかない。
+// .ph で包み、読み込みの成否は下の「画像の表示監視」が見る。data-src は再試行のときに使う元のURL
+const img=(p,alt,lazy=true)=>`<span class="ph" style="aspect-ratio:${p.w}/${p.h}"><img src="${esc(p.src)}" data-src="${esc(p.src)}" width="${p.w}" height="${p.h}" alt="${esc(alt)}"${lazy?' loading="lazy"':""} decoding="async"></span>`;
+
+// ===== 画像の表示監視 =====
+// 画像の load / error はバブリングしないので、document でキャプチャして全画像をまとめて見張る。
+// - 読み込めたら .ok を付けて表示する
+// - 失敗したら(リンク切れ・通信エラー)白地に「読み込み中」のまま、間隔をあけて再試行する(2秒→4秒→8秒)
+// - 再試行しても読めなかった画像は、通信が戻ったとき(online イベント)にもう一度読み直す
+const IMG_RETRY_MAX=3;
+document.addEventListener("load",e=>{
+  const t=e.target;
+  if(t.tagName==="IMG"&&t.closest(".ph")){t.classList.add("ok");delete t.dataset.retry}
+},true);
+document.addEventListener("error",e=>{
+  const t=e.target;
+  if(t.tagName!=="IMG"||!t.closest(".ph"))return;
+  t.classList.remove("ok");
+  const n=+(t.dataset.retry||0);
+  if(n>=IMG_RETRY_MAX){t.dataset.failed="1";notifyImgFailed();return}
+  t.dataset.retry=n+1;
+  // 同じURLだとブラウザが失敗をキャッシュしていることがあるので、?retry=回数 を付けて読み直す
+  setTimeout(()=>{if(t.isConnected)t.src=`${t.dataset.src}?retry=${n+1}`},2000*2**n);
+},true);
+// 断念した画像(data-failed)をすべて読み直す。通信が戻ったときと、通知の「再試行」ボタンで使う
+function retryFailedImgs(){
+  hideToast();
+  document.querySelectorAll(".ph img[data-failed]").forEach(t=>{
+    delete t.dataset.failed;t.dataset.retry=0;t.src=`${t.dataset.src}?retry=again${Date.now()}`;
+  });
+}
+window.addEventListener("online",retryFailedImgs);
+
+// ===== 画像を断念したときの通知(ポップアップ) =====
+// 何枚も同時に失敗したとき通知が連続しないよう、0.5秒待ってから1回にまとめて出す。
+// 6秒で自動的に消える。「再試行」で断念した画像を読み直し、「✕」で閉じる
+let toastTimer=0,toastWait=0;
+function notifyImgFailed(){
+  clearTimeout(toastWait);
+  toastWait=setTimeout(()=>{
+    // 画面から消えた画像(別の作品に切り替えた後など)は数えない
+    const n=[...document.querySelectorAll(".ph img[data-failed]")].filter(t=>t.isConnected).length;
+    if(!n)return;
+    $("#toast-msg").textContent="画像が読み込めません。ネットワーク環境をご確認ください。";
+    $("#toast").classList.add("on");
+    clearTimeout(toastTimer);
+    toastTimer=setTimeout(hideToast,6000);
+  },500);
+}
+function hideToast(){clearTimeout(toastTimer);$("#toast").classList.remove("on")}
+// ($ はこの下で定義されるため、ここでは document.querySelector を直接使う)
+document.querySelector("#toast-retry").onclick=retryFailedImgs;
+document.querySelector("#toast-close").onclick=hideToast;
+// 表紙: 実データは cover 画像、ダミーはSVG
+const coverHtml=w=>REAL?img(w.cover,w.title+" 表紙"):art(w,0,true);
+// 試し読み(最大3枚): 実データは preview、ダミーはSVG3枚
+const previewHtml=w=>REAL
+  ?w.preview.map((p,i)=>`<div class="pg">${img(p,`${w.title} 試し読み${i+1}`,i>0)}</div>`)
+  :[0,1,2].map(p=>`<div class="pg">${art(w,p+1)}</div>`);
 
 const $=s=>document.querySelector(s);
 let genre="すべて";
-const genres=["すべて",...new Set(WORKS.map(w=>w.genre))];
+// ジャンル一覧は作品データから作る(実データに切り替わったあとも作り直せるよう関数にしている)
+const genres=()=>["すべて",...new Set(WORKS.map(w=>w.genre))];
 function renderList(){
-  $("#chips").innerHTML=genres.map(g=>`<button class="chip" aria-pressed="${g===genre}" data-g="${g}">${g}</button>`).join("");
+  $("#chips").innerHTML=genres().map(g=>`<button class="chip" aria-pressed="${g===genre}" data-g="${esc(g)}">${esc(g)}</button>`).join("");
   const ws=WORKS.filter(w=>genre==="すべて"||w.genre===genre);
-  $("#grid").innerHTML=ws.map(w=>`<button class="card" data-id="${w.id}"><div class="cv">${art(w,0,true)}</div><b>${w.title}</b><span>${w.genre}</span></button>`).join("");
+  $("#grid").innerHTML=ws.map(w=>`<button class="card" data-id="${w.id}"><div class="cv">${coverHtml(w)}</div><b>${esc(w.title)}</b><span>${esc(w.genre)}</span></button>`).join("");
 }
 $("#chips").onclick=e=>{const g=e.target.closest("[data-g]");if(g){genre=g.dataset.g;renderList()}};
 $("#grid").onclick=e=>{const c=e.target.closest("[data-id]");if(c)openReader(+c.dataset.id)};
 
 function renderFeed(){
   const order=[...WORKS].sort(()=>Math.random()-.5);
-  $("#feed").innerHTML=order.map(w=>`<div class="slide"><div class="pages">${[0,1,2].map(p=>`<div class="pg">${art(w,p+1)}</div>`).join("")}</div><div class="dots">${[0,1,2].map(p=>`<i class="${p?"":"on"}"></i>`).join("")}</div><div class="info"><div class="meta"><span class="tag">${w.genre}</span><div class="title">${w.title}</div><p>${w.blurb}</p></div><button class="btn" data-id="${w.id}">続きを読む</button></div></div>`).join("");
+  // 試し読みの枚数は作品ごとに違う(実データは1〜3枚)ので、ページ数に合わせて点(dots)を作る
+  $("#feed").innerHTML=order.map(w=>{const pv=previewHtml(w);return `<div class="slide"><div class="pages">${pv.join("")}</div><div class="dots">${pv.map((_,p)=>`<i class="${p?"":"on"}"></i>`).join("")}</div><div class="info"><div class="meta"><span class="tag">${esc(w.genre)}</span><div class="title">${esc(w.title)}</div><p>${esc(w.blurb)}</p></div><button class="btn" data-id="${w.id}">続きを読む</button></div></div>`}).join("");
   document.querySelectorAll(".pages").forEach(el=>el.addEventListener("scroll",()=>{
     const i=Math.round(el.scrollLeft/el.clientWidth);
     el.nextElementSibling.querySelectorAll("i").forEach((d,k)=>d.classList.toggle("on",k===i));
@@ -133,16 +244,31 @@ function renderFeed(){
 }
 $("#feed").onclick=e=>{const b=e.target.closest(".btn");if(b)openReader(+b.dataset.id)};
 
-function openReader(id){
+// リーダー。ep は話の並び順(0始まり)。ダミー作品は第1話のみ
+function openReader(id,ep=0){
   const w=WORKS[id];
-  $("#rtitle").textContent=w.title+" 第1話";
-  let h="";for(let p=0;p<8;p++)h+=`<div class="pg">${art(w,p%5+1)}</div>`;
   const next=WORKS[(id+1)%WORKS.length];
-  h+=`<div class="end"><p>第1話はここまで。次のおすすめ:</p><button class="btn" data-next="${next.id}">${next.title}を読む</button></div>`;
-  $("#rbody").innerHTML=h;$("#rbody").scrollTop=0;
+  let h="",end;
+  if(REAL){
+    // 実データ: 選んだ話の全ページを縦に並べる。最初の2枚はすぐ読み込み、残りはスクロールに合わせて読み込む
+    const e=w.episodes[ep];
+    $("#rtitle").textContent=`${w.title} ${e.title}`;
+    h=e.pages.map((p,i)=>`<div class="pg real">${img(p,`${w.title} ${e.title} ${p.no}ページ`,i>1)}</div>`).join("");
+    // 次の話があれば「次の話へ」、最終話なら別の作品をすすめる
+    const ne=w.episodes[ep+1];
+    end=ne
+      ?`<p>${esc(e.title)}はここまで。</p><button class="btn" data-next="${id}" data-ep="${ep+1}">${esc(ne.title)}を読む</button>`
+      :`<p>最新話はここまで。次のおすすめ:</p><button class="btn" data-next="${next.id}">${esc(next.title)}を読む</button>`;
+  }else{
+    $("#rtitle").textContent=w.title+" 第1話";
+    for(let p=0;p<8;p++)h+=`<div class="pg">${art(w,p%5+1)}</div>`;
+    end=`<p>第1話はここまで。次のおすすめ:</p><button class="btn" data-next="${next.id}">${esc(next.title)}を読む</button>`;
+  }
+  $("#rbody").innerHTML=h+`<div class="end">${end}</div>`;$("#rbody").scrollTop=0;
   $("#reader").classList.add("on");
 }
-$("#rbody").onclick=e=>{const b=e.target.closest("[data-next]");if(b)openReader(+b.dataset.next)};
+// data-ep があれば同じ作品の次の話、なければ別作品の第1話を開く
+$("#rbody").onclick=e=>{const b=e.target.closest("[data-next]");if(b)openReader(+b.dataset.next,+(b.dataset.ep||0))};
 $("#rback").onclick=()=>$("#reader").classList.remove("on");
 
 function tab(name){
@@ -153,7 +279,13 @@ function tab(name){
 }
 $("#t-list").onclick=()=>tab("list");
 $("#t-feed").onclick=()=>tab("feed");
-renderList();renderFeed();
+// 起動処理: 実データを読み、なければダミーを読んでから画面を描く
+// (ダミーを先に描いてから実データに差し替えると一瞬ダミーが見えてしまうため、読み終えてから1回だけ描く)
+(async()=>{
+  await loadWorks();
+  if(!REAL)await loadDummy();
+  renderList();renderFeed();
+})();
 if("serviceWorker" in navigator){window.addEventListener("load",()=>{navigator.serviceWorker.register("/sw.js").catch(()=>{})})}
 </script>
 </body>
