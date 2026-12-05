@@ -49,9 +49,14 @@ h1,h2,.title{font-family:"Dela Gothic One","Noto Sans JP",sans-serif;font-weight
 .tag{display:inline-block;font-size:11px;padding:2px 8px;border:1px solid #ffffff66;border-radius:99px;margin-bottom:6px}
 .btn{flex:none;background:var(--acc);color:var(--accfg);border:0;border-radius:99px;padding:12px 18px;font:inherit;font-weight:700;font-size:14px;cursor:pointer}
 .hint{position:absolute;top:10px;left:0;right:0;text-align:center;font-size:12px;color:#ffffffaa;pointer-events:none}
-#reader{position:absolute;inset:0;background:var(--bg);z-index:5;display:none;flex-direction:column}
+/* リーダーは画面いっぱい(上下のセーフエリアも含む)に表示する。
+   上部のバーは漫画に重ねて表示し、画面をタップすると隠す/出すを切り替える(#reader.ui-off で非表示) */
+#reader{position:fixed;top:0;bottom:0;left:50%;width:100%;max-width:480px;transform:translateX(-50%);background:#111;z-index:5;display:none;flex-direction:column}
 #reader.on{display:flex}
-.rbar{display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--bar);border-bottom:1px solid var(--line)}
+.rbar{position:absolute;top:0;left:0;right:0;z-index:1;display:flex;align-items:center;gap:8px;padding:10px 12px;padding-top:calc(10px + env(safe-area-inset-top,0px));background:var(--bar);border-bottom:1px solid var(--line);transition:transform .2s}
+#reader.ui-off .rbar{transform:translateY(-100%)}
+/* 最初のページがバーに隠れないよう、バーの高さぶんの余白を先頭に入れる */
+.rbody::before{content:"";display:block;height:calc(48px + env(safe-area-inset-top,0px))}
 .rbar button{background:none;border:0;color:var(--ink);font:inherit;font-size:14px;padding:6px 8px;cursor:pointer}
 .rbar .rt{flex:1;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rbody{flex:1;overflow-y:auto;background:#111;scrollbar-width:none}
@@ -80,7 +85,8 @@ h1,h2,.title{font-family:"Dela Gothic One","Noto Sans JP",sans-serif;font-weight
 .toast p{flex:1}
 .toast button{flex:none;background:var(--acc);color:var(--accfg);border:0;border-radius:99px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer}
 .toast .x{background:none;color:#a0a7b8;padding:8px 4px}
-.end{padding:28px 16px 40px;text-align:center;background:var(--bg)}
+/* 最後の案内はホームバー(セーフエリア)に重ならないよう下の余白を足す */
+.end{padding:28px 16px calc(40px + env(safe-area-inset-bottom,0px));text-align:center;background:var(--bg)}
 .end p{font-size:13px;color:var(--sub);margin-bottom:12px}
 nav{display:flex;border-top:1px solid var(--line);background:var(--bar)}
 nav button{flex:1;background:none;border:0;padding:12px 0 10px;font:inherit;font-size:13px;color:var(--sub);cursor:pointer}
@@ -265,10 +271,19 @@ function openReader(id,ep=0){
     end=`<p>第1話はここまで。次のおすすめ:</p><button class="btn" data-next="${next.id}">${esc(next.title)}を読む</button>`;
   }
   $("#rbody").innerHTML=h+`<div class="end">${end}</div>`;$("#rbody").scrollTop=0;
+  // 開いたときは上部のバーを表示した状態から始める
+  $("#reader").classList.remove("ui-off");
   $("#reader").classList.add("on");
 }
-// data-ep があれば同じ作品の次の話、なければ別作品の第1話を開く
-$("#rbody").onclick=e=>{const b=e.target.closest("[data-next]");if(b)openReader(+b.dataset.next,+(b.dataset.ep||0))};
+// リーダー内のタップ:
+// - 「次の話」などのボタン: data-ep があれば同じ作品の次の話、なければ別作品の第1話を開く
+// - 漫画のページ部分: 上部のバーの表示/非表示を切り替える(スクロール操作ではクリックが発生しないので誤作動しない)
+$("#rbody").onclick=e=>{
+  const b=e.target.closest("[data-next]");
+  if(b){openReader(+b.dataset.next,+(b.dataset.ep||0));return}
+  if(e.target.closest(".end"))return; // 最後の案内の余白をタップしたときは切り替えない
+  $("#reader").classList.toggle("ui-off");
+};
 $("#rback").onclick=()=>$("#reader").classList.remove("on");
 
 function tab(name){
