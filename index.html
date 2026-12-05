@@ -51,15 +51,23 @@ h1,h2,.title{font-family:"Dela Gothic One","Noto Sans JP",sans-serif;font-weight
 .hint{position:absolute;top:10px;left:0;right:0;text-align:center;font-size:12px;color:#ffffffaa;pointer-events:none}
 /* リーダーは画面いっぱい(上下のセーフエリアも含む)に表示する。
    上部のバーは漫画に重ねて表示し、画面をタップすると隠す/出すを切り替える(#reader.ui-off で非表示) */
-#reader{position:fixed;top:0;bottom:0;left:50%;width:100%;max-width:480px;transform:translateX(-50%);background:#111;z-index:5;display:none;flex-direction:column}
+#reader{position:fixed;top:0;bottom:0;left:50%;width:100%;max-width:480px;transform:translateX(-50%);background:#fff;z-index:5;display:none;flex-direction:column}
 #reader.on{display:flex}
 .rbar{position:absolute;top:0;left:0;right:0;z-index:1;display:flex;align-items:center;gap:8px;padding:10px 12px;padding-top:calc(10px + env(safe-area-inset-top,0px));background:var(--bar);border-bottom:1px solid var(--line);transition:transform .2s}
 #reader.ui-off .rbar{transform:translateY(-100%)}
 /* 最初のページがバーに隠れないよう、バーの高さぶんの余白を先頭に入れる */
+/* 背景は白。バーを隠したときに先頭の余白が黒い帯に見えないようにするため */
 .rbody::before{content:"";display:block;height:calc(48px + env(safe-area-inset-top,0px))}
 .rbar button{background:none;border:0;color:var(--ink);font:inherit;font-size:14px;padding:6px 8px;cursor:pointer}
 .rbar .rt{flex:1;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rbody{flex:1;overflow-y:auto;background:#111;scrollbar-width:none}
+/* 下部のバー: 「前の話」「次の話」。上部のバーと同じく漫画に重ねて表示し、タップで一緒に隠す/出す。
+   最初の話では「前の話」、最新話では「次の話」を押せない状態(disabled)にする */
+.rnav{position:absolute;bottom:0;left:0;right:0;z-index:1;display:flex;align-items:center;gap:8px;padding:8px 12px;padding-bottom:calc(8px + env(safe-area-inset-bottom,0px));background:var(--bar);border-top:1px solid var(--line);transition:transform .2s}
+#reader.ui-off .rnav{transform:translateY(100%)}
+.rnav button{flex:none;background:none;border:1px solid var(--line);border-radius:99px;color:var(--ink);font:inherit;font-size:13px;font-weight:700;padding:8px 14px;cursor:pointer}
+.rnav button:disabled{opacity:.35;cursor:default}
+.rnav .rep{flex:1;min-width:0;text-align:center;font-size:12px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rbody{flex:1;overflow-y:auto;background:#fff;scrollbar-width:none}
 .rbody .pg{padding:0;width:100%;aspect-ratio:3/4.2;border-bottom:0}
 .rbody .pg svg{border:0;border-radius:0}
 /* 実データ(works.json)の画像表示用。ダミー作品はSVG、実データは<img>で表示する */
@@ -85,8 +93,8 @@ h1,h2,.title{font-family:"Dela Gothic One","Noto Sans JP",sans-serif;font-weight
 .toast p{flex:1}
 .toast button{flex:none;background:var(--acc);color:var(--accfg);border:0;border-radius:99px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer}
 .toast .x{background:none;color:#a0a7b8;padding:8px 4px}
-/* 最後の案内はホームバー(セーフエリア)に重ならないよう下の余白を足す */
-.end{padding:28px 16px calc(40px + env(safe-area-inset-bottom,0px));text-align:center;background:var(--bg)}
+/* 最後の案内は下部のバー(約52px)とホームバー(セーフエリア)に重ならないよう下の余白を足す */
+.end{padding:28px 16px calc(92px + env(safe-area-inset-bottom,0px));text-align:center;background:var(--bg)}
 .end p{font-size:13px;color:var(--sub);margin-bottom:12px}
 nav{display:flex;border-top:1px solid var(--line);background:var(--bar)}
 nav button{flex:1;background:none;border:0;padding:12px 0 10px;font:inherit;font-size:13px;color:var(--sub);cursor:pointer}
@@ -110,6 +118,8 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
   <div id="reader">
     <div class="rbar"><button id="rback">← 戻る</button><div class="rt" id="rtitle"></div></div>
     <div class="rbody" id="rbody"></div>
+    <!-- 下部のバー: 前の話 / いま読んでいる話の番号 / 次の話。中身は openReader() が入れる -->
+    <div class="rnav"><button id="rprev">‹ 前の話</button><div class="rep" id="rep"></div><button id="rnext">次の話 ›</button></div>
   </div>
   <!-- 画像の表示を断念したときに出す通知。中身は notifyImgFailed() が入れる -->
   <div class="toast" id="toast" role="status" aria-live="polite"><p id="toast-msg"></p><button id="toast-retry">再試行</button><button class="x" id="toast-close" aria-label="閉じる">✕</button></div>
@@ -250,6 +260,8 @@ function renderFeed(){
 }
 $("#feed").onclick=e=>{const b=e.target.closest(".btn");if(b)openReader(+b.dataset.id)};
 
+// いまリーダーで開いている作品(id)と話(ep)。下部のバーの「前の話」「次の話」で使う
+let reading={id:0,ep:0};
 // リーダー。ep は話の並び順(0始まり)。ダミー作品は第1話のみ
 function openReader(id,ep=0){
   const w=WORKS[id];
@@ -271,13 +283,20 @@ function openReader(id,ep=0){
     end=`<p>第1話はここまで。次のおすすめ:</p><button class="btn" data-next="${next.id}">${esc(next.title)}を読む</button>`;
   }
   $("#rbody").innerHTML=h+`<div class="end">${end}</div>`;$("#rbody").scrollTop=0;
-  // 開いたときは上部のバーを表示した状態から始める
+  // 下部のバー: いま開いている作品と話を覚えておき、前後の話があるかでボタンを押せる/押せないにする
+  // (ダミー作品は第1話しかないので、どちらも押せない)
+  const count=REAL?w.episodes.length:1;
+  reading={id,ep};
+  $("#rprev").disabled=ep<=0;
+  $("#rnext").disabled=ep>=count-1;
+  $("#rep").textContent=`${ep+1} / ${count}話`;
+  // 開いたときは上下のバーを表示した状態から始める
   $("#reader").classList.remove("ui-off");
   $("#reader").classList.add("on");
 }
 // リーダー内のタップ:
 // - 「次の話」などのボタン: data-ep があれば同じ作品の次の話、なければ別作品の第1話を開く
-// - 漫画のページ部分: 上部のバーの表示/非表示を切り替える(スクロール操作ではクリックが発生しないので誤作動しない)
+// - 漫画のページ部分: 上部・下部のバーの表示/非表示をまとめて切り替える(スクロール操作ではクリックが発生しないので誤作動しない)
 $("#rbody").onclick=e=>{
   const b=e.target.closest("[data-next]");
   if(b){openReader(+b.dataset.next,+(b.dataset.ep||0));return}
@@ -285,6 +304,9 @@ $("#rbody").onclick=e=>{
   $("#reader").classList.toggle("ui-off");
 };
 $("#rback").onclick=()=>$("#reader").classList.remove("on");
+// 下部のバーの「前の話」「次の話」: 同じ作品の1つ前/後の話を先頭から開く(押せないときは disabled で反応しない)
+$("#rprev").onclick=()=>openReader(reading.id,reading.ep-1);
+$("#rnext").onclick=()=>openReader(reading.id,reading.ep+1);
 
 function tab(name){
   $("#s-list").classList.toggle("on",name==="list");
