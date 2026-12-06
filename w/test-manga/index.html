@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- このページは tools の export が自動で作る。手で直しても次の export で上書きされる -->
+<title>ねこ郵便(テスト)(コマ読み運営)| コマ読み</title>
+<meta name="description" content="配達ねこのミケが、ある日自分宛ての手紙を見つける。表示確認用のテスト作品です。">
+<link rel="canonical" href="https://komayomi.pages.dev/w/test-manga/">
+<!-- 共有用の情報(OGP)。X・LINE などがリンクのカードを作るときに読む -->
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="コマ読み">
+<meta property="og:title" content="ねこ郵便(テスト)(コマ読み運営)">
+<meta property="og:description" content="配達ねこのミケが、ある日自分宛ての手紙を見つける。表示確認用のテスト作品です。">
+<meta property="og:url" content="https://komayomi.pages.dev/w/test-manga/">
+<meta property="og:image" content="https://komayomi.pages.dev/images/test-manga/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#2f5bff">
+<link rel="icon" href="/icons/icon-192.png">
+<style>
+:root{--bg:#eceff4;--surface:#fff;--ink:#101218;--sub:#5b6170;--line:#d4d9e2;--acc:#2f5bff}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1017;--surface:#181b25;--ink:#f1f3f8;--sub:#a0a7b8;--line:#2a2f3d;--acc:#6f8bff}}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:"Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif;line-height:1.7}
+.wrap{max-width:480px;margin:0 auto;padding:12px 16px 40px}
+.back{display:inline-block;color:var(--ink);text-decoration:none;font-size:14px;margin-bottom:12px}
+.hero{display:flex;gap:14px;align-items:flex-start}
+.hero img{width:130px;height:auto;border-radius:4px;border:2px solid var(--ink);background:#fff}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border:1px solid var(--line);border-radius:99px;color:var(--sub)}
+h1{font-size:20px;line-height:1.4;margin:6px 0 2px}
+.author{font-size:14px;color:var(--sub)}
+.blurb{margin:14px 0;font-size:14px}
+.btn{display:block;text-align:center;background:var(--acc);color:#fff;text-decoration:none;font-weight:700;padding:12px;border-radius:99px;border:0;font:inherit;font-weight:700;width:100%;cursor:pointer}
+.sub{display:flex;gap:8px;margin-top:8px}
+.sub .btn{background:var(--surface);color:var(--ink);border:1px solid var(--line);font-size:14px;padding:10px}
+h2{font-size:15px;margin:22px 0 8px}
+.eps a{display:block;padding:12px 14px;background:var(--surface);border:1px solid var(--line);border-radius:8px;color:var(--ink);text-decoration:none;margin-bottom:6px;font-size:14px}
+.eps span{color:var(--sub);font-size:12px;margin-left:6px}
+.links{display:flex;gap:8px;flex-wrap:wrap}
+.ext{font-size:13px;padding:6px 12px;border:1px solid var(--line);border-radius:99px;background:var(--surface);color:var(--ink);text-decoration:none}
+.msg{font-size:12px;color:var(--sub);text-align:center;margin-top:6px;min-height:1em}
+footer{margin-top:28px;font-size:12px;text-align:center}
+footer a{color:var(--sub);margin:0 6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<a class="back" href="/">← コマ読みの作品一覧</a>
+<div class="hero">
+  <img src="/images/test-manga/cover.webp" width="480" height="683" alt="ねこ郵便(テスト) 表紙">
+  <div><span class="tag">コメディ</span><h1>ねこ郵便(テスト)</h1><p class="author">コマ読み運営</p></div>
+</div>
+<p class="blurb">配達ねこのミケが、ある日自分宛ての手紙を見つける。表示確認用のテスト作品です。</p>
+<a class="btn" href="/?w=test-manga">第1話から読む</a>
+<div class="sub">
+  <!-- 共有: スマホは端末の共有メニュー、それ以外は X の投稿画面を開く -->
+  <button class="btn" id="share" type="button">共有する</button>
+  <button class="btn" id="copy" type="button">リンクをコピー</button>
+</div>
+<p class="msg" id="msg" role="status"></p>
+<h2>話の一覧(全2話)</h2>
+<div class="eps"><a href="/?w=test-manga&amp;ep=1">第1話 自分宛ての手紙<span>6ページ</span></a><a href="/?w=test-manga&amp;ep=2">第2話 差出人をさがせ<span>4ページ</span></a></div>
+
+<footer><a href="/terms.html">利用規約</a><a href="/takedown.html">削除依頼</a></footer>
+</div>
+<script>
+const url="https://komayomi.pages.dev/w/test-manga/",text="「ねこ郵便(テスト)」コマ読み運営 #コマ読み",msg=document.getElementById("msg");
+document.getElementById("share").onclick=async()=>{
+  if(navigator.share){try{await navigator.share({title:document.title,text,url})}catch(e){}return}
+  window.open("https://x.com/intent/tweet?text="+encodeURIComponent(text)+"&url="+encodeURIComponent(url),"_blank","noopener");
+};
+document.getElementById("copy").onclick=async()=>{
+  try{await navigator.clipboard.writeText(url);msg.textContent="リンクをコピーしました"}
+  catch(e){msg.textContent=url}
+};
+</script>
+</body>
+</html>

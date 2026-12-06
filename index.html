@@ -34,6 +34,24 @@ h1,h2,.title{font-family:"Dela Gothic One","Noto Sans JP",sans-serif;font-weight
 .card .cv svg,.pg svg{display:block;width:100%;height:100%}
 .card b{display:block;margin-top:6px;font-size:14px;line-height:1.3}
 .card span{font-size:12px;color:var(--sub)}
+/* お気に入りの作品の表紙に付ける★ */
+.card .cv{position:relative}
+.card .fav{position:absolute;top:4px;right:4px;z-index:1;width:26px;height:26px;border-radius:50%;background:rgba(16,18,24,.75);color:#ffd23f;font-size:15px;line-height:26px;text-align:center}
+/* 「続きから読む」: 読みかけの作品を横に並べる(新しく読んだ順) */
+.cont{padding:0 16px 14px}
+.cont h2{font-size:15px;margin-bottom:8px}
+.cont .row{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none}
+.cont button{flex:none;width:200px;display:flex;gap:8px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.cont .cv{flex:none;width:40px;aspect-ratio:3/4;border-radius:3px;overflow:hidden;border:1px solid var(--ink)}
+.cont .cv svg,.cont .cv img{display:block;width:100%;height:100%}
+.cont b{display:block;font-size:12px;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.cont span{font-size:11px;color:var(--sub)}
+/* 発見画面のお気に入りボタン(☆/★) */
+.favbtn{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid #ffffff66;background:none;color:#fff;font-size:20px;cursor:pointer}
+.favbtn[aria-pressed="true"]{color:#ffd23f;border-color:#ffd23f}
+/* リーダー上部のお気に入り・共有ボタン */
+.rbar .icon{font-size:18px;padding:4px 8px}
+.rbar .icon[aria-pressed="true"]{color:#e0a800}
 /* 一覧の下の規約リンク */
 .legal{display:flex;justify-content:center;flex-wrap:wrap;gap:4px 16px;padding:8px 16px 20px;font-size:12px}
 .legal a{color:var(--sub)}
@@ -111,6 +129,8 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
     <div id="list">
       <div class="top"><h1>コマ読み</h1></div>
       <div class="chips" id="chips"></div>
+      <!-- 続きから読む(読みかけの作品があるときだけ renderContinue() が中身を入れる) -->
+      <div class="cont" id="cont" hidden></div>
       <div class="grid" id="grid"></div>
       <!-- 一覧の一番下に規約ページへのリンクを置く(ページは legal.css を使う別ファイル) -->
       <div class="legal"><a href="/terms.html">利用規約</a><a href="/privacy.html">プライバシーポリシー</a><a href="/takedown.html">削除依頼</a></div>
@@ -121,12 +141,13 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
     <div id="feed"></div>
   </section>
   <div id="reader">
-    <div class="rbar"><button id="rback">← 戻る</button><div class="rt" id="rtitle"></div></div>
+    <!-- 上部のバー: 戻る / 作品名 / お気に入り(☆★) / 共有(実データの作品だけ表示) -->
+    <div class="rbar"><button id="rback">← 戻る</button><div class="rt" id="rtitle"></div><button class="icon" id="rfav" aria-pressed="false" aria-label="お気に入り">☆</button><button class="icon" id="rshare" aria-label="共有">⤴</button></div>
     <div class="rbody" id="rbody"></div>
     <!-- 下部のバー: 前の話 / いま読んでいる話の番号 / 次の話。中身は openReader() が入れる -->
     <div class="rnav"><button id="rprev">‹ 前の話</button><div class="rep" id="rep"></div><button id="rnext">次の話 ›</button></div>
   </div>
-  <!-- 画像の表示を断念したときに出す通知。中身は notifyImgFailed() が入れる -->
+  <!-- 通知(ポップアップ)。画像の表示を断念したとき(notifyImgFailed)と、リンクのコピーなどの短いお知らせ(showToast)で使う -->
   <div class="toast" id="toast" role="status" aria-live="polite"><p id="toast-msg"></p><button id="toast-retry">再試行</button><button class="x" id="toast-close" aria-label="閉じる">✕</button></div>
   <nav>
     <button id="t-list" aria-current="true">一覧</button>
@@ -225,11 +246,16 @@ function notifyImgFailed(){
     // 画面から消えた画像(別の作品に切り替えた後など)は数えない
     const n=[...document.querySelectorAll(".ph img[data-failed]")].filter(t=>t.isConnected).length;
     if(!n)return;
-    $("#toast-msg").textContent="画像が読み込めません。ネットワーク環境をご確認ください。";
-    $("#toast").classList.add("on");
-    clearTimeout(toastTimer);
-    toastTimer=setTimeout(hideToast,6000);
+    showToast("画像が読み込めません。ネットワーク環境をご確認ください。",true);
   },500);
+}
+// 通知を出す。retry が true のときだけ「再試行」ボタンを見せる(画像の断念用)。6秒で自動的に消える
+function showToast(msg,retry=false){
+  $("#toast-msg").textContent=msg;
+  $("#toast-retry").hidden=!retry;
+  $("#toast").classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(hideToast,6000);
 }
 function hideToast(){clearTimeout(toastTimer);$("#toast").classList.remove("on")}
 // ($ はこの下で定義されるため、ここでは document.querySelector を直接使う)
@@ -243,32 +269,84 @@ const previewHtml=w=>REAL
   :[0,1,2].map(p=>`<div class="pg">${art(w,p+1)}</div>`);
 
 const $=s=>document.querySelector(s);
-let genre="すべて";
-// ジャンル一覧は作品データから作る(実データに切り替わったあとも作り直せるよう関数にしている)
-const genres=()=>["すべて",...new Set(WORKS.map(w=>w.genre))];
-function renderList(){
-  $("#chips").innerHTML=genres().map(g=>`<button class="chip" aria-pressed="${g===genre}" data-g="${esc(g)}">${esc(g)}</button>`).join("");
-  const ws=WORKS.filter(w=>genre==="すべて"||w.genre===genre);
-  $("#grid").innerHTML=ws.map(w=>`<button class="card" data-id="${w.id}"><div class="cv">${coverHtml(w)}</div><b>${esc(w.title)}</b><span>${esc(w.genre)}</span></button>`).join("");
+
+// ===== お気に入りと読書の記録(ブラウザ内に保存) =====
+// スマホのブラウザの localStorage に保存する。サーバーには送らないので費用はかからない
+// (ブラウザのデータを消したり、別の端末・別のブラウザで開いたりすると引き継がれない)。
+// 形式: { fav:{作品キー:登録日時}, prog:{作品キー:{ep:話の並び順(0始まり), page:ページ(0始まり), at:読んだ日時}} }
+const STORE_KEY="komayomi:v1";
+let store={fav:{},prog:{}};
+try{store={...store,...JSON.parse(localStorage.getItem(STORE_KEY)||"{}")}}catch(e){}
+function saveStore(){try{localStorage.setItem(STORE_KEY,JSON.stringify(store))}catch(e){/* 容量オーバーやプライベートモードでは保存しない */}}
+// 作品を見分けるキー。実データは slug(URLにも使う名前)、ダミーは "dummy-番号"
+const wkey=w=>w.slug||"dummy-"+w.id;
+const isFav=w=>!!store.fav[wkey(w)];
+function toggleFav(w){
+  if(isFav(w))delete store.fav[wkey(w)];else store.fav[wkey(w)]=Date.now();
+  saveStore();
+  showToast(isFav(w)?"お気に入りに追加しました":"お気に入りから外しました");
 }
+// 話数(ダミーは第1話のみ)とページ数
+const epCount=w=>REAL?w.episodes.length:1;
+const pageCount=(w,ep)=>REAL?w.episodes[ep].pages.length:8;
+// 「続きから」開く位置。最後のページまで読んでいて次の話があれば、次の話の先頭にする
+function resumeAt(w){
+  const p=store.prog[wkey(w)];
+  if(!p||p.ep>=epCount(w))return null; // 記録がない、または話が減っていたら記録を使わない
+  if(p.page>=pageCount(w,p.ep)-1&&p.ep+1<epCount(w))return {ep:p.ep+1,page:0};
+  return {ep:p.ep,page:Math.min(p.page,pageCount(w,p.ep)-1)};
+}
+const epLabel=(w,ep)=>REAL?w.episodes[ep].title:"第1話";
+
+let genre="すべて";
+const FAV_CHIP="★お気に入り";
+// ジャンル一覧は作品データから作る(実データに切り替わったあとも作り直せるよう関数にしている)。
+// お気に入りが1つ以上あれば、先頭に「★お気に入り」を出す
+const genres=()=>["すべて",...(WORKS.some(isFav)?[FAV_CHIP]:[]),...new Set(WORKS.map(w=>w.genre))];
+function renderList(){
+  if(genre===FAV_CHIP&&!WORKS.some(isFav))genre="すべて"; // お気に入りが0件になったら「すべて」に戻す
+  $("#chips").innerHTML=genres().map(g=>`<button class="chip" aria-pressed="${g===genre}" data-g="${esc(g)}">${esc(g)}</button>`).join("");
+  const ws=WORKS.filter(w=>genre==="すべて"||(genre===FAV_CHIP?isFav(w):w.genre===genre));
+  $("#grid").innerHTML=ws.map(w=>`<button class="card" data-id="${w.id}"><div class="cv">${isFav(w)?'<span class="fav" aria-label="お気に入り">★</span>':""}${coverHtml(w)}</div><b>${esc(w.title)}</b><span>${esc(w.genre)}</span></button>`).join("");
+  renderContinue();
+}
+// 「続きから読む」: 読みかけの作品を新しく読んだ順に最大10件。押すと記録した話・ページから開く
+function renderContinue(){
+  const items=WORKS.filter(w=>resumeAt(w)).sort((a,b)=>store.prog[wkey(b)].at-store.prog[wkey(a)].at).slice(0,10);
+  const el=$("#cont");
+  el.hidden=!items.length;
+  if(!items.length){el.innerHTML="";return}
+  el.innerHTML=`<h2>続きから読む</h2><div class="row">${items.map(w=>{const r=resumeAt(w);
+    return `<button data-resume="${w.id}"><div class="cv">${coverHtml(w)}</div><div><b>${esc(w.title)}</b><span>${esc(epLabel(w,r.ep))} ${r.page+1}ページ目から</span></div></button>`}).join("")}</div>`;
+}
+$("#cont").onclick=e=>{const b=e.target.closest("[data-resume]");if(!b)return;const w=WORKS[+b.dataset.resume],r=resumeAt(w);openReader(w.id,r.ep,r.page)};
 $("#chips").onclick=e=>{const g=e.target.closest("[data-g]");if(g){genre=g.dataset.g;renderList()}};
-$("#grid").onclick=e=>{const c=e.target.closest("[data-id]");if(c)openReader(+c.dataset.id)};
+// 一覧の作品を押したとき: 読みかけなら続きから、そうでなければ第1話から開く
+$("#grid").onclick=e=>{const c=e.target.closest("[data-id]");if(!c)return;const w=WORKS[+c.dataset.id],r=resumeAt(w);r?openReader(w.id,r.ep,r.page):openReader(w.id)};
 
 function renderFeed(){
   const order=[...WORKS].sort(()=>Math.random()-.5);
   // 試し読みの枚数は作品ごとに違う(実データは1〜3枚)ので、ページ数に合わせて点(dots)を作る
-  $("#feed").innerHTML=order.map(w=>{const pv=previewHtml(w);return `<div class="slide"><div class="pages">${pv.join("")}</div><div class="dots">${pv.map((_,p)=>`<i class="${p?"":"on"}"></i>`).join("")}</div><div class="info"><div class="meta"><span class="tag">${esc(w.genre)}</span><div class="title">${esc(w.title)}</div><p>${esc(w.blurb)}</p></div><button class="btn" data-id="${w.id}">続きを読む</button></div></div>`}).join("");
+  $("#feed").innerHTML=order.map(w=>{const pv=previewHtml(w);return `<div class="slide"><div class="pages">${pv.join("")}</div><div class="dots">${pv.map((_,p)=>`<i class="${p?"":"on"}"></i>`).join("")}</div><div class="info"><div class="meta"><span class="tag">${esc(w.genre)}</span><div class="title">${esc(w.title)}</div><p>${esc(w.blurb)}</p></div><button class="favbtn" data-fav="${w.id}" aria-pressed="${isFav(w)}" aria-label="お気に入り">${isFav(w)?"★":"☆"}</button><button class="btn" data-id="${w.id}">続きを読む</button></div></div>`}).join("");
   document.querySelectorAll(".pages").forEach(el=>el.addEventListener("scroll",()=>{
     const i=Math.round(el.scrollLeft/el.clientWidth);
     el.nextElementSibling.querySelectorAll("i").forEach((d,k)=>d.classList.toggle("on",k===i));
   },{passive:true}));
 }
-$("#feed").onclick=e=>{const b=e.target.closest(".btn");if(b)openReader(+b.dataset.id)};
+$("#feed").onclick=e=>{
+  // ☆ボタン: お気に入りの登録/解除(発見画面はスクロール位置を保つため作り直さず、ボタンだけ書き換える)
+  const f=e.target.closest("[data-fav]");
+  if(f){const w=WORKS[+f.dataset.fav];toggleFav(w);f.textContent=isFav(w)?"★":"☆";f.setAttribute("aria-pressed",isFav(w));renderList();return}
+  // 「続きを読む」: 読みかけなら続きから、そうでなければ第1話から
+  const b=e.target.closest(".btn");if(!b)return;
+  const w=WORKS[+b.dataset.id],r=resumeAt(w);r?openReader(w.id,r.ep,r.page):openReader(w.id);
+};
 
 // いまリーダーで開いている作品(id)と話(ep)。下部のバーの「前の話」「次の話」で使う
 let reading={id:0,ep:0};
-// リーダー。ep は話の並び順(0始まり)。ダミー作品は第1話のみ
-function openReader(id,ep=0){
+// リーダー。ep は話の並び順(0始まり)、page は開いたときに表示するページ(0始まり、「続きから」で使う)。
+// fromHistory は戻る/進む操作で開くとき true(そのときは履歴を増やさない)。ダミー作品は第1話のみ
+function openReader(id,ep=0,page=0,fromHistory=false){
   const w=WORKS[id];
   const next=WORKS[(id+1)%WORKS.length];
   let h="",end;
@@ -295,9 +373,70 @@ function openReader(id,ep=0){
   $("#rprev").disabled=ep<=0;
   $("#rnext").disabled=ep>=count-1;
   $("#rep").textContent=`${ep+1} / ${count}話`;
+  // 上部のバー: お気に入りの状態と、共有ボタン(作品ページがある実データだけ表示)
+  updateFavBtn();
+  $("#rshare").hidden=!REAL;
+  // ブラウザの履歴に「リーダーを開いた」を記録する。スマホの戻る操作でリーダーが閉じるようにするため。
+  // 実データはアドレスも /?w=作品&ep=話 にして、そのまま共有・再読み込みできるようにする
+  if(!fromHistory){
+    const url=REAL?`/?w=${encodeURIComponent(w.slug)}&ep=${w.episodes[ep].no}`:location.pathname+location.search;
+    const st={reader:1,id,ep};
+    if(history.state&&history.state.reader)history.replaceState(st,"",url);else history.pushState(st,"",url);
+  }
   // 開いたときは上下のバーを表示した状態から始める
   $("#reader").classList.remove("ui-off");
   $("#reader").classList.add("on");
+  // 「続きから」のときは、記録したページまでスクロールする(画像は読み込み前から大きさを確保しているので位置がずれない)。
+  // 位置は画面に表示してから測る必要があるので、表示(.on)の後に行う
+  if(page>0){
+    const pg=$("#rbody").querySelectorAll(".pg")[page];
+    if(pg)$("#rbody").scrollTop+=pg.getBoundingClientRect().top-$("#rbody").getBoundingClientRect().top-48;
+  }
+  saveProgress(page);
+}
+
+// ===== 読書の記録 =====
+// いま読んでいるページを記録する(「続きから読む」で使う)。スクロールのたびではなく、止まってから0.4秒後に1回だけ保存する
+function saveProgress(page){
+  const w=WORKS[reading.id];
+  store.prog[wkey(w)]={ep:reading.ep,page,at:Date.now()};
+  saveStore();
+}
+// 画面の上から4割の位置にあるページを「いま読んでいるページ」とみなす
+function currentPage(){
+  const rb=$("#rbody"),y=rb.getBoundingClientRect().top+rb.clientHeight*0.4;
+  const pgs=[...rb.querySelectorAll(".pg")];
+  const i=pgs.findIndex(p=>p.getBoundingClientRect().bottom>y);
+  return i<0?pgs.length-1:i; // 最後の案内まで来ていたら最後のページ
+}
+let progTimer=0;
+$("#rbody").addEventListener("scroll",()=>{
+  if(!$("#reader").classList.contains("on"))return;
+  clearTimeout(progTimer);
+  progTimer=setTimeout(()=>saveProgress(currentPage()),400);
+},{passive:true});
+
+// ===== リーダー上部のお気に入り・共有 =====
+function updateFavBtn(){
+  const on=isFav(WORKS[reading.id]);
+  $("#rfav").textContent=on?"★":"☆";
+  $("#rfav").setAttribute("aria-pressed",on);
+}
+$("#rfav").onclick=()=>{toggleFav(WORKS[reading.id]);updateFavBtn()};
+// 共有: 作品ページ(/w/作品/)のURLを共有する。作品ページには X などのカード用の情報(表紙と作品名)が入っている。
+// スマホは端末の共有メニュー、使えないブラウザではリンクをコピーする
+$("#rshare").onclick=async()=>{
+  const w=WORKS[reading.id],url=location.origin+(w.page||`/w/${w.slug}/`);
+  if(navigator.share){try{await navigator.share({title:`${w.title}(${w.author})`,text:`「${w.title}」${w.author} #コマ読み`,url})}catch(e){}return}
+  try{await navigator.clipboard.writeText(url);showToast("作品ページのリンクをコピーしました")}
+  catch(e){showToast(url)}
+};
+
+// リーダーを閉じる。閉じたら一覧の「続きから読む」とお気に入りを最新にする
+function hideReader(){
+  saveProgress(currentPage());
+  $("#reader").classList.remove("on");
+  renderList();
 }
 // リーダー内のタップ:
 // - 「次の話」などのボタン: data-ep があれば同じ作品の次の話、なければ別作品の第1話を開く
@@ -308,7 +447,14 @@ $("#rbody").onclick=e=>{
   if(e.target.closest(".end"))return; // 最後の案内の余白をタップしたときは切り替えない
   $("#reader").classList.toggle("ui-off");
 };
-$("#rback").onclick=()=>$("#reader").classList.remove("on");
+// 「← 戻る」: 履歴にリーダーが記録されていれば、ブラウザの戻ると同じ動き(popstate で閉じる)にする
+$("#rback").onclick=()=>{if(history.state&&history.state.reader)history.back();else hideReader()};
+// スマホの戻る/進む操作: 履歴がリーダーでなくなったら閉じ、リーダーの履歴に進んだら開き直す
+window.addEventListener("popstate",e=>{
+  const st=e.state;
+  if(st&&st.reader&&WORKS[st.id])openReader(st.id,st.ep,0,true);
+  else if($("#reader").classList.contains("on"))hideReader();
+});
 // 下部のバーの「前の話」「次の話」: 同じ作品の1つ前/後の話を先頭から開く(押せないときは disabled で反応しない)
 $("#rprev").onclick=()=>openReader(reading.id,reading.ep-1);
 $("#rnext").onclick=()=>openReader(reading.id,reading.ep+1);
@@ -327,7 +473,21 @@ $("#t-feed").onclick=()=>tab("feed");
   await loadWorks();
   if(!REAL)await loadDummy();
   renderList();renderFeed();
+  openFromUrl();
 })();
+// アドレスが /?w=作品&ep=話 のとき(作品ページの「読む」や、共有されたリンクから来たとき)は、その作品を開く。
+// ep がなければ、読みかけなら続きから、そうでなければ第1話から
+function openFromUrl(){
+  const q=new URLSearchParams(location.search),slug=q.get("w");
+  if(!slug)return;
+  // 履歴の土台を一覧(/)にしておく。こうしないと、リーダーで「戻る」を押したときにサイトの外へ出てしまう
+  history.replaceState(null,"","/");
+  const w=REAL&&WORKS.find(x=>x.slug===slug);
+  if(!w){showToast("作品が見つかりませんでした。公開が終了した可能性があります。");return}
+  const no=parseInt(q.get("ep"),10),ep=w.episodes.findIndex(e=>e.no===no);
+  if(ep>=0)openReader(w.id,ep);
+  else{const r=resumeAt(w);r?openReader(w.id,r.ep,r.page):openReader(w.id)}
+}
 if("serviceWorker" in navigator){window.addEventListener("load",()=>{navigator.serviceWorker.register("/sw.js").catch(()=>{})})}
 </script>
 </body>
