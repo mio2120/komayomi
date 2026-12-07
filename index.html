@@ -393,6 +393,7 @@ function openReader(id,ep=0,page=0,fromHistory=false){
     if(pg)$("#rbody").scrollTop+=pg.getBoundingClientRect().top-$("#rbody").getBoundingClientRect().top-48;
   }
   saveProgress(page);
+  preloadReader();
 }
 
 // ===== 読書の記録 =====
@@ -409,12 +410,50 @@ function currentPage(){
   const i=pgs.findIndex(p=>p.getBoundingClientRect().bottom>y);
   return i<0?pgs.length-1:i; // 最後の案内まで来ていたら最後のページ
 }
-let progTimer=0;
+let progTimer=0,preloadTimer=0;
 $("#rbody").addEventListener("scroll",()=>{
   if(!$("#reader").classList.contains("on"))return;
   clearTimeout(progTimer);
   progTimer=setTimeout(()=>saveProgress(currentPage()),400);
+  // 先読みは保存より早めに(スクロールが0.15秒止まったら)行う
+  clearTimeout(preloadTimer);
+  preloadTimer=setTimeout(preloadReader,150);
 },{passive:true});
+
+// ===== 画像の先読み =====
+// 読み進めたときに「読み込み中」で待たされないよう、少し先の画像を前もって読み込んでおく。
+// - リーダー: いま読んでいるページから先の3枚を、画面に近づく前に読み込む
+// - リーダー: 話の残りが3枚以下になったら、次の話の最初の2枚を読み込んでおく(「次の話」を押してすぐ表示できる)
+// - 発見: いま見ている作品と次の作品の試し読みを、左右・上下にスワイプする前に読み込む
+// 通信量を節約する設定(データセーバー)のときは、先読みを1枚だけにし、次の話の先読みはしない。
+// 先読みした画像は Service Worker がキャッシュするので、同じ画像を2回ダウンロードすることはない
+const PRELOAD_AHEAD=3;
+const saveData=()=>!!(navigator.connection&&navigator.connection.saveData);
+// loading="lazy"(画面に近づいたら読み込む)の画像を、いますぐ読み込む設定に切り替える
+function loadNow(el){if(el)el.querySelectorAll('img[loading="lazy"]').forEach(i=>{i.loading="eager"})}
+// まだ画面に出していない画像(次の話など)を読み込んでおく。同じ画像は1回だけ
+const prefetched=new Set();
+function prefetch(src){
+  if(prefetched.has(src))return;
+  prefetched.add(src);
+  const i=new Image();i.decoding="async";i.src=src;
+}
+function preloadReader(){
+  if(!REAL||!$("#reader").classList.contains("on"))return;
+  const pgs=[...$("#rbody").querySelectorAll(".pg")],cur=currentPage();
+  pgs.slice(cur,cur+(saveData()?1:PRELOAD_AHEAD)+1).forEach(loadNow);
+  const ne=WORKS[reading.id].episodes[reading.ep+1];
+  if(ne&&!saveData()&&cur>=pgs.length-3)ne.pages.slice(0,2).forEach(p=>prefetch(p.src));
+}
+// 発見画面: 上下のスクロールが止まったら、いまの作品と次の作品の試し読みを読み込む
+function preloadFeed(){
+  const feed=$("#feed"),slides=feed.querySelectorAll(".slide");
+  const i=Math.round(feed.scrollTop/(feed.clientHeight||1));
+  loadNow(slides[i]);
+  if(!saveData())loadNow(slides[i+1]);
+}
+let feedTimer=0;
+$("#feed").addEventListener("scroll",()=>{clearTimeout(feedTimer);feedTimer=setTimeout(preloadFeed,150)},{passive:true});
 
 // ===== リーダー上部のお気に入り・共有 =====
 function updateFavBtn(){
@@ -464,6 +503,7 @@ function tab(name){
   $("#s-feed").classList.toggle("on",name==="feed");
   $("#t-list").setAttribute("aria-current",name==="list");
   $("#t-feed").setAttribute("aria-current",name==="feed");
+  if(name==="feed")preloadFeed(); // 発見画面を開いたら、最初の作品と次の作品の試し読みを読み込む
 }
 $("#t-list").onclick=()=>tab("list");
 $("#t-feed").onclick=()=>tab("feed");
