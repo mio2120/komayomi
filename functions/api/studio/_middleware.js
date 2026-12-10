@@ -31,32 +31,42 @@ async function getKey(issuer, kid) {
 
 async function verifyAccess(request, env) {
   const token = request.headers.get("Cf-Access-Jwt-Assertion");
-  if (!token || !env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD) return null;
+  // 失敗したときは、原因の種類(reason)を返す。秘密の値やログイン情報そのものは返さない
+  const fail = (reason, extra = {}) => ({ ok: false, reason, ...extra });
+  if (!env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD) {
+    return fail("not_configured", { teamDomainSet: !!env.ACCESS_TEAM_DOMAIN, audSet: !!env.ACCESS_AUD });
+  }
+  if (!token) return fail("no_token");
   const [h, p, s] = token.split(".");
-  if (!h || !p || !s) return null;
+  if (!h || !p || !s) return fail("bad_format");
   try {
     const header = decodeJson(h), payload = decodeJson(p);
-    const issuer = `https://${env.ACCESS_TEAM_DOMAIN}`;
+    const issuer = `https://${String(env.ACCESS_TEAM_DOMAIN).trim()}`;
     const key = await getKey(issuer, header.kid);
-    if (!key) return null;
+    if (!key) return fail("key_not_found", { expectedIssuer: issuer });
     const ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64url(s), new TextEncoder().encode(`${h}.${p}`));
-    if (!ok) return null;
-    const now = Date.now() / 1000;
+    if (!ok) return fail("bad_signature");
+    // 発行元(チームのドメイン)と宛先(AUD)は秘密ではないので、食い違いが分かるよう両方を返す
+    if (payload.iss !== issuer) return fail("issuer_mismatch", { expectedIssuer: issuer, tokenIssuer: payload.iss });
     const aud = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
-    if (payload.iss !== issuer || !aud.includes(env.ACCESS_AUD)) return null;
-    if (!payload.exp || payload.exp < now || (payload.nbf && payload.nbf > now)) return null;
-    if (!payload.email) return null; // 人のログインだけを通す(プログラム用の鍵は M4 で別に扱う)
-    return payload;
+    const want = String(env.ACCESS_AUD).trim();
+    if (!aud.includes(want)) return fail("audience_mismatch", { expectedAud: want, tokenAud: aud });
+    const now = Date.now() / 1000;
+    if (!payload.exp || payload.exp < now || (payload.nbf && payload.nbf > now)) return fail("expired");
+    if (!payload.email) return fail("no_email"); // 人のログインだけを通す(プログラム用の鍵は M4 で別に扱う)
+    return { ok: true, payload };
   } catch {
-    return null;
+    return fail("bad_format");
   }
 }
 
 export async function onRequest(context) {
-  const user = await verifyAccess(context.request, context.env);
-  if (!user) {
-    return Response.json({ error: "ログインが確認できません" }, { status: 401, headers: { "Cache-Control": "no-store" } });
+  const r = await verifyAccess(context.request, context.env);
+  if (!r.ok) {
+    const { ok, ...detail } = r;
+    return Response.json({ error: "ログインが確認できません", ...detail }, { status: 401, headers: { "Cache-Control": "no-store" } });
   }
+  const user = r.payload;
   context.data.user = { email: user.email };
   const res = await context.next();
   // 個人ごとの内容なので、ブラウザや途中の経路に保存させない

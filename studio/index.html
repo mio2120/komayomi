@@ -31,7 +31,13 @@
   const st = document.getElementById("status");
   try {
     const res = await fetch("/api/studio/me", { credentials: "same-origin" });
-    if (!res.ok) { st.textContent = `ログインが確認できませんでした(${res.status})。`; return; }
+    if (!res.ok) {
+      // 原因の種類(reason)があれば一緒に表示する(試験中の調査用)
+      let reason = "";
+      try { const b = await res.json(); reason = b.reason ? ` 原因: ${b.reason}` : ""; } catch {}
+      st.textContent = `ログインが確認できませんでした(${res.status})。${reason}`;
+      return;
+    }
     const me = await res.json();
     st.textContent = "ログインできています。";
     for (const k of ["email", "db", "r2"]) document.getElementById(k).textContent = me[k];
