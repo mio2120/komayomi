@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>作者ページ(試験中)| コマ読み</title>
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="stylesheet" href="/legal.css">
+</head>
+<body>
+<!-- 段階2の M0(試験)用のページ。Cloudflare Access でログインした人だけが見られることを確かめる。
+     本番の投稿画面は M2 で作り直す -->
+<div class="wrap">
+<header><a href="/">← コマ読みに戻る</a></header>
+<h1>作者ページ(試験中)</h1>
+<p class="date">ログインの仕組みを確かめるためのページです。</p>
+<section>
+<h2>ログインの確認</h2>
+<p id="status">確認しています…</p>
+<ul id="detail" hidden>
+  <li>ログイン中:<b id="email"></b></li>
+  <li>データベース(D1):<span id="db"></span></li>
+  <li>画像の置き場(R2):<span id="r2"></span></li>
+  <li class="note">確認日時:<span id="at"></span></li>
+</ul>
+</section>
+</div>
+<script>
+(async () => {
+  const st = document.getElementById("status");
+  try {
+    const res = await fetch("/api/studio/me", { credentials: "same-origin" });
+    if (!res.ok) { st.textContent = `ログインが確認できませんでした(${res.status})。`; return; }
+    const me = await res.json();
+    st.textContent = "ログインできています。";
+    for (const k of ["email", "db", "r2"]) document.getElementById(k).textContent = me[k];
+    document.getElementById("at").textContent = new Date(me.checkedAt).toLocaleString("ja-JP");
+    document.getElementById("detail").hidden = false;
+  } catch (e) {
+    st.textContent = "通信できませんでした。";
+  }
+})();
+</script>
+</body>
+</html>
