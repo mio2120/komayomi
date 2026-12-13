@@ -15,6 +15,8 @@
 //   ACCESS_AUD         … Access アプリ「作者ページ」の AUD Tag
 //   ACCESS_AUD_ADMIN   … Access アプリ「運営ページ」の AUD Tag
 //   ADMIN_EMAILS       … 運営のメールアドレス(複数ならカンマ区切り)
+//
+// 作者の API(/api/studio/*)では、ログインしたメールアドレスを D1 の authors で探し、context.data.author に入れる
 
 const AREAS = [
   { prefix: "/api/studio/", audVar: "ACCESS_AUD", admin: false },
@@ -72,6 +74,29 @@ async function verifyAccess(request, teamDomain, wantAud) {
   }
 }
 
+// 作者の状態で、使える API を分ける
+//   招待されていない … /api/studio/me だけ(「招待されていません」と表示するため)
+//   invited(招待済み・未登録)… me と register(初回登録)だけ
+//   active(登録済み)… すべて
+//   suspended(停止中)… なし
+async function loadAuthor(env, email, pathname) {
+  if (!env.DB) return { response: json({ error: "データベースが結び付けられていません", reason: "db_not_bound" }, 500) };
+  let author;
+  try {
+    author = await env.DB.prepare("SELECT id, email, pen_name, links, is_minor, status FROM authors WHERE email = ?").bind(email).first();
+  } catch (e) {
+    const missing = /no such table/i.test(String(e.message));
+    return { response: json({ error: missing ? "データベースの表がまだ作られていません" : "データベースの読み取りに失敗しました", reason: missing ? "schema_missing" : "db_error" }, 500) };
+  }
+  const open = ["/api/studio/me"];
+  if (!author && !open.includes(pathname)) return { response: json({ error: "招待されていないメールアドレスです", reason: "not_invited" }, 403) };
+  if (author && author.status === "suspended") return { response: json({ error: "このアカウントは停止中です", reason: "suspended" }, 403) };
+  if (author && author.status !== "active" && ![...open, "/api/studio/register"].includes(pathname)) {
+    return { response: json({ error: "先に作者登録をしてください", reason: "not_registered" }, 403) };
+  }
+  return { author: author || null };
+}
+
 const adminList = env => String(env.ADMIN_EMAILS || "").split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
 
 export async function onRequest(context) {
@@ -98,9 +123,17 @@ export async function onRequest(context) {
   }
   context.data.user = { email, admin: area.admin };
 
+  // 作者の API は、D1 の招待済みの作者だけが使える(Access の許可と二重に確かめる)
+  if (!area.admin) {
+    const a = await loadAuthor(env, email, url.pathname);
+    if (a.response) return a.response;
+    context.data.author = a.author;
+  }
+
   const res = await context.next();
-  // 個人ごとの内容なので、ブラウザや途中の経路に保存させない
+  // 個人ごとの内容なので、ブラウザや途中の経路に保存させない。
+  // ただし処理側が Cache-Control を決めたもの(作者が自分の画像を見るときの private など)はそのまま
   const out = new Response(res.body, res);
-  out.headers.set("Cache-Control", "no-store");
+  if (!res.headers.has("Cache-Control")) out.headers.set("Cache-Control", "no-store");
   return out;
 }

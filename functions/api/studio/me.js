@@ -1,24 +1,14 @@
-// GET /api/studio/me … ログイン中の人の情報を返す。
-// 段階2の M0(試験)では、あわせて D1(DB)と R2(BUCKET)が Pages から使えるかも返す。
-// DB・BUCKET は Pages の設定(バインディング)で結び付ける。未設定なら "未設定" と返す
-export async function onRequestGet({ data, env }) {
-  let db = "未設定";
-  if (env.DB) {
-    try {
-      const row = await env.DB.prepare("SELECT 1 AS ok").first();
-      db = row && row.ok === 1 ? "OK" : "応答が不正";
-    } catch (e) {
-      db = "エラー: " + e.message;
-    }
-  }
-  let r2 = "未設定";
-  if (env.BUCKET) {
-    try {
-      await env.BUCKET.head("m0-check"); // 存在しなくてもエラーにならなければ使える
-      r2 = "OK";
-    } catch (e) {
-      r2 = "エラー: " + e.message;
-    }
-  }
-  return Response.json({ email: data.user.email, db, r2, checkedAt: new Date().toISOString() });
+// GET /api/studio/me … ログイン中の人と、作者としての状態を返す。
+// 招待されていない人にも 200 で返す(author: null)。画面で「招待されていません」と出すため
+import { json, GENRES, LIMITS, TERMS_VERSION, REGISTER_STATEMENT, SUBMIT_STATEMENT } from "../../_lib/common.js";
+
+export async function onRequestGet({ data }) {
+  const a = data.author;
+  return json({
+    email: data.user.email,
+    author: a ? { id: a.id, pen_name: a.pen_name, links: JSON.parse(a.links || "{}"), status: a.status } : null,
+    // 画面で使う決まり(入力の上限・ジャンル・同意の文面)。API と画面で食い違わないよう、ここから渡す
+    rules: { genres: GENRES, limits: LIMITS, termsVersion: TERMS_VERSION, registerStatement: REGISTER_STATEMENT, submitStatement: SUBMIT_STATEMENT },
+    checkedAt: new Date().toISOString(),
+  });
 }

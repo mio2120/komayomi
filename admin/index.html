@@ -15,11 +15,21 @@ table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
 th{font-size:12px;color:var(--sub);font-weight:400}
 .empty{color:var(--sub);padding:12px 0}
+label{display:block;font-size:13px;color:var(--sub);margin:10px 0 4px}
+input[type=text],input[type=email]{width:100%;font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)}
+.check{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px}
+.row{margin-top:12px}
+button{font:inherit;font-size:14px;padding:8px 14px;border-radius:8px;border:1px solid var(--acc);background:var(--acc);color:#fff;cursor:pointer}
+button:disabled{opacity:.5}
+.msg{margin-top:10px;font-size:14px}
+.msg:empty{display:none}
+.msg.err{color:#d33}
+.msg.ok{color:#1a7f37}
 </style>
 </head>
 <body>
 <!-- 段階2 M1:運営の審査一覧。Cloudflare Access の「運営ページ」で守られ、運営のメールアドレスだけが見られる。
-     承認・差し戻しの操作は M3 で追加する -->
+     M2 で作者の招待と一覧を追加。承認・差し戻しの操作は M3 で追加する -->
 <div class="wrap">
 <header><a href="/">← コマ読みに戻る</a></header>
 <h1>運営ページ</h1>
@@ -38,11 +48,31 @@ th{font-size:12px;color:var(--sub);font-weight:400}
 <h2>審査待ち</h2>
 <div id="queue"><p class="empty">読み込み中…</p></div>
 </section>
+<section>
+<h2>作者を招待する</h2>
+<form id="inv">
+  <label>メールアドレス(作者がログインに使う)</label><input type="email" name="email" required>
+  <label>ペンネーム(仮。作者が登録時に直せる)</label><input type="text" name="pen_name" maxlength="30" required>
+  <label>メモ(応募フォームの受付日など。作者には見えない)</label><input type="text" name="note" maxlength="300">
+  <label class="check"><input type="checkbox" name="is_minor"> 未成年</label>
+  <label class="check"><input type="checkbox" name="guardian_ok"> 保護者の同意を確認済み(未成年のときは必須)</label>
+  <div class="row"><button class="main">招待する</button></div>
+  <p class="msg" id="inv-m"></p>
+</form>
+<p class="note">招待したら、Cloudflare Zero Trust の Access アプリ「コマ読み 作者ページ」の許可ルールにも、同じメールアドレスを追加してください(docs/m2-setup.md)。</p>
+</section>
+
+<section>
+<h2>作者</h2>
+<div id="authors"><p class="empty">読み込み中…</p></div>
+</section>
 <p class="note" id="at"></p>
 </div>
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// D1 の日時(UTC、"2026-12-13 12:38:29" の形)を日本時間で表示する
+const jst = s => (s ? new Date(String(s).replace(" ", "T") + "Z").toLocaleString("ja-JP") : "");
 const sum = o => Object.values(o || {}).reduce((a, b) => a + b, 0);
 (async () => {
   try {
@@ -59,13 +89,54 @@ const sum = o => Object.values(o || {}).reduce((a, b) => a + b, 0);
     $("#c-published").textContent = body.counts.works.published || 0;
     $("#queue").innerHTML = body.queue.length
       ? `<table><tr><th>投稿日時</th><th>作者</th><th>作品・話</th><th>ページ</th></tr>${body.queue.map(q =>
-          `<tr><td>${esc(q.submitted_at)}</td><td>${esc(q.pen_name)}</td><td>${esc(q.work_title)}<br>第${q.ep_no}話 ${esc(q.episode_title)}</td><td>${q.page_count}</td></tr>`).join("")}</table>`
+          `<tr><td>${esc(jst(q.submitted_at))}</td><td>${esc(q.pen_name)}</td><td>${esc(q.work_title)}<br>第${q.ep_no}話 ${esc(q.episode_title)}</td><td>${q.page_count}</td></tr>`).join("")}</table>`
       : `<p class="empty">審査待ちはありません。</p>`;
     $("#at").textContent = "確認日時:" + new Date(body.checkedAt).toLocaleString("ja-JP");
   } catch {
     $("#me").textContent = "通信できませんでした。";
   }
 })();
+
+// ---------- 作者の一覧と招待(M2) ----------
+const ASTATUS = { invited: "招待済み(未登録)", active: "登録済み", suspended: "停止中" };
+async function loadAuthors() {
+  const box = $("#authors");
+  try {
+    const res = await fetch("/api/admin/authors", { credentials: "same-origin" });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) { box.innerHTML = `<p class="msg err">${esc(body.error || "読み込めませんでした")}(${res.status}${body.reason ? " / " + esc(body.reason) : ""})</p>`; return; }
+    box.innerHTML = body.authors.length
+      ? `<table><tr><th>作者</th><th>状態</th><th>作品</th><th>招待日</th></tr>${body.authors.map(a =>
+          `<tr><td>${esc(a.pen_name)}${a.is_minor ? "(未成年)" : ""}<br><span class="note">${esc(a.email)}</span>${a.note ? `<br><span class="note">${esc(a.note)}</span>` : ""}</td><td>${esc(ASTATUS[a.status] || a.status)}</td><td>${a.work_count}</td><td>${esc(jst(a.invited_at))}</td></tr>`).join("")}</table>`
+      : `<p class="empty">まだ招待した作者はいません。</p>`;
+  } catch {
+    box.innerHTML = `<p class="msg err">通信できませんでした。</p>`;
+  }
+}
+loadAuthors();
+
+$("#inv").onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target, b = f.querySelector("button"), m = $("#inv-m");
+  b.disabled = true;
+  try {
+    const res = await fetch("/api/admin/authors", {
+      method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: f.email.value, pen_name: f.pen_name.value, note: f.note.value, is_minor: f.is_minor.checked, guardian_ok: f.guardian_ok.checked }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(`${body.error || "招待できませんでした"}(${res.status}${body.reason ? " / " + body.reason : ""})`);
+    m.className = "msg ok";
+    m.textContent = `${body.author.email} を招待しました。Access の許可ルールにも追加してください。`;
+    f.reset();
+    loadAuthors();
+  } catch (err) {
+    m.className = "msg err";
+    m.textContent = err.message.startsWith("Failed") ? "通信できませんでした。" : err.message;
+  } finally {
+    b.disabled = false;
+  }
+};
 </script>
 </body>
 </html>

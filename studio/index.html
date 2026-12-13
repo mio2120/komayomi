@@ -4,49 +4,316 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>作者ページ(試験中)| コマ読み</title>
+<title>作者ページ | コマ読み</title>
 <link rel="icon" href="/icons/icon-192.png">
 <link rel="stylesheet" href="/legal.css">
+<style>
+label{display:block;font-size:13px;color:var(--sub);margin:10px 0 4px}
+input[type=text],textarea,select{width:100%;font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)}
+textarea{min-height:90px}
+button,.btn{font:inherit;font-size:14px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-block}
+button.main{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.check{display:flex;gap:8px;align-items:flex-start;color:var(--ink);font-size:14px;margin:8px 0}
+.check input{margin-top:5px}
+.msg{margin-top:10px;font-size:14px}
+.msg:empty{display:none}
+.msg.err{color:#d33}
+.msg.ok{color:#1a7f37}
+.badge{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;border:1px solid var(--line);white-space:nowrap;vertical-align:middle}
+.badge.draft{background:var(--bg)}
+.badge.submitted{background:#fff4d6;color:#7a5200;border-color:#f0d58c}
+.badge.rejected{background:#ffe3e3;color:#a11;border-color:#f3b0b0}
+.badge.approved,.badge.published{background:#dff5e3;color:#1a6b2c;border-color:#a7dcb2}
+.badge.withdrawn{background:var(--bg);color:var(--sub)}
+.list{list-style:none;padding:0}
+.list li{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}
+.list li+li{margin-top:0}
+.list li:last-child{border-bottom:0}
+.list a{text-decoration:none}
+.review{margin-top:6px;padding:8px 10px;border-radius:8px;background:#ffe3e3;color:#7a1111;font-size:13px;white-space:pre-wrap}
+.pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:8px}
+.pg{background:var(--bg);border-radius:8px;padding:4px;text-align:center;font-size:12px}
+.pg img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:6px;display:block;background:var(--line)}
+.pg .ops{display:flex;justify-content:center;gap:2px;margin-top:4px}
+.pg .ops button{padding:2px 6px;font-size:12px}
+.statement{white-space:pre-wrap;font-size:14px;background:var(--bg);border-radius:8px;padding:10px 12px}
+progress{width:100%;margin-top:8px}
+</style>
 </head>
 <body>
-<!-- 段階2の M0(試験)用のページ。Cloudflare Access でログインした人だけが見られることを確かめる。
-     本番の投稿画面は M2 で作り直す -->
+<!-- 段階2 M2:作者の投稿画面。Cloudflare Access の「作者ページ」で守られ、運営が招待したメールアドレスだけが使える。
+     画面の切り替えは URL の # で行う(#/ 作品一覧、#/work/<id> 作品、#/ep/<id> 話、#/profile プロフィール)。
+     画像はこのページの中で幅1080px以内の WebP(使えなければ JPEG)に変換してから送る -->
 <div class="wrap">
 <header><a href="/">← コマ読みに戻る</a></header>
-<h1>作者ページ(試験中)</h1>
-<p class="date">ログインの仕組みを確かめるためのページです。</p>
-<section>
-<h2>ログインの確認</h2>
-<p id="status">確認しています…</p>
-<ul id="detail" hidden>
-  <li>ログイン中:<b id="email"></b></li>
-  <li>データベース(D1):<span id="db"></span></li>
-  <li>画像の置き場(R2):<span id="r2"></span></li>
-  <li class="note">確認日時:<span id="at"></span></li>
-</ul>
-</section>
+<h1>作者ページ</h1>
+<p class="date" id="me">確認しています…</p>
+<div id="view"></div>
 </div>
 <script>
-(async () => {
-  const st = document.getElementById("status");
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const STATUS = { draft: "下書き", submitted: "審査待ち", rejected: "差し戻し", approved: "承認済み(公開準備中)", published: "公開中", withdrawn: "取り下げ" };
+const badge = s => `<span class="badge ${esc(s)}">${esc(STATUS[s] || s)}</span>`;
+const EDITABLE = ["draft", "rejected"];
+let ME = null;
+
+// API を呼ぶ。失敗したら Error(message に画面に出す文)を投げる
+async function api(path, opt = {}) {
+  let res;
   try {
-    const res = await fetch("/api/studio/me", { credentials: "same-origin" });
-    if (!res.ok) {
-      // 原因の種類(reason)があれば一緒に表示する(試験中の調査用)
-      let reason = "";
-      try { const b = await res.json(); reason = b.reason ? ` 原因: ${b.reason}` : ""; } catch {}
-      st.textContent = `ログインが確認できませんでした(${res.status})。${reason}`;
-      return;
-    }
-    const me = await res.json();
-    st.textContent = "ログインできています。";
-    for (const k of ["email", "db", "r2"]) document.getElementById(k).textContent = me[k];
-    document.getElementById("at").textContent = new Date(me.checkedAt).toLocaleString("ja-JP");
-    document.getElementById("detail").hidden = false;
-  } catch (e) {
-    st.textContent = "通信できませんでした。";
+    res = await fetch(path, { credentials: "same-origin", ...opt });
+  } catch {
+    // Access のログインが切れると、ログイン画面への転送になり fetch が失敗する
+    throw new Error("通信できませんでした。ログインが切れた可能性があります。ページを再読み込みしてください。");
   }
-})();
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(`${body.error || "失敗しました"}(${res.status}${body.reason ? " / " + body.reason : ""})`), { body });
+  return body;
+}
+const send = (path, method, data) => api(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+const msg = (el, text, ok) => { el.className = "msg " + (ok ? "ok" : "err"); el.textContent = text; };
+
+// ---------- 画面の切り替え ----------
+async function route() {
+  const v = $("#view");
+  const h = location.hash.replace(/^#/, "") || "/";
+  let m;
+  try {
+    if (!ME) {
+      ME = await api("/api/studio/me");
+      $("#me").textContent = `ログイン中:${ME.email}`;
+    }
+    if (!ME.author) return viewNotInvited(v);
+    if (ME.author.status !== "active") return viewRegister(v, true);
+    if (h === "/profile") return viewRegister(v, false);
+    if ((m = h.match(/^\/work\/(\d+)$/))) return await viewWork(v, Number(m[1]));
+    if ((m = h.match(/^\/ep\/(\d+)$/))) return await viewEpisode(v, Number(m[1]));
+    return await viewWorks(v);
+  } catch (e) {
+    v.innerHTML = `<section><p class="msg err">${esc(e.message)}</p></section>`;
+  }
+}
+addEventListener("hashchange", route);
+route();
+
+function viewNotInvited(v) {
+  v.innerHTML = `<section><h2>招待されていません</h2>
+    <p>このメールアドレスは、まだ作者として招待されていません。</p>
+    <p>掲載を希望される方は、作者募集の案内にある応募フォームからお申し込みください。招待されたメールアドレスと違うアドレスでログインしている場合は、ログインし直してください。</p></section>`;
+}
+
+// ---------- 初回登録・プロフィール ----------
+function viewRegister(v, first) {
+  const a = ME.author, R = ME.rules;
+  v.innerHTML = `${first ? "" : `<p><a href="#/">← 作品一覧</a></p>`}<section><h2>${first ? "作者登録" : "プロフィール"}</h2>
+    ${first ? `<p>はじめに、作品ページに表示するペンネームと、載せてよいリンクを登録してください。</p>` : ""}
+    <form id="f">
+      <label>ペンネーム(必須・${R.limits.penName}文字まで)</label><input type="text" name="pen_name" maxlength="${R.limits.penName}" value="${esc(a.pen_name)}" required>
+      <label>X(アカウント名か URL。任意)</label><input type="text" name="x" value="${esc(a.links.x || "")}" placeholder="@komayomi">
+      <label>pixiv(URL。任意)</label><input type="text" name="pixiv" value="${esc(a.links.pixiv || "")}" placeholder="https://www.pixiv.net/users/...">
+      <label>サイト(URL。任意)</label><input type="text" name="site" value="${esc(a.links.site || "")}" placeholder="https://...">
+      <p class="note">ペンネームとリンクは作品ページに表示されます。メールアドレスは表示しません。</p>
+      ${first ? `<label class="check"><input type="checkbox" name="agree" required><span><a href="/terms.html" target="_blank">利用規約</a>と<a href="/privacy.html" target="_blank">プライバシーポリシー</a>を読み、同意します(${esc(R.termsVersion)}版)</span></label>` : ""}
+      <div class="row"><button class="main">${first ? "登録する" : "保存する"}</button></div>
+      <p class="msg" id="m"></p>
+    </form></section>`;
+  $("#f").onsubmit = async e => {
+    e.preventDefault();
+    const f = e.target, b = f.querySelector("button");
+    b.disabled = true;
+    try {
+      const r = await send("/api/studio/register", "POST", {
+        pen_name: f.pen_name.value, links: { x: f.x.value, pixiv: f.pixiv.value, site: f.site.value }, agree: first ? f.agree.checked : undefined,
+      });
+      ME.author = r.author;
+      if (location.hash === "#/") route(); else location.hash = "#/"; // # が変われば hashchange で表示し直す
+    } catch (err) { msg($("#m"), err.message); b.disabled = false; }
+  };
+}
+
+// ---------- 作品一覧 ----------
+async function viewWorks(v) {
+  const { works } = await api("/api/studio/works");
+  const R = ME.rules;
+  v.innerHTML = `<section><h2>自分の作品</h2>
+    ${works.length ? `<ul class="list">${works.map(w => `<li><a href="#/work/${w.id}"><b>${esc(w.title)}</b><br><span class="note">${esc(w.genre)}・${w.episodes.length}話</span></a>${badge(w.status)}</li>`).join("")}</ul>`
+      : `<p class="note">まだ作品がありません。下から作品を作ってください。</p>`}
+    </section>
+    <section><h2>新しい作品を作る</h2>
+    <form id="f">${workForm({ title: "", genre: "", blurb: "" }, R)}
+      <div class="row"><button class="main">作品を作る</button></div><p class="msg" id="m"></p></form></section>
+    <section><h2>プロフィール</h2><p>ペンネーム:${esc(ME.author.pen_name)}</p><div class="row"><a class="btn" href="#/profile">変更する</a></div></section>`;
+  $("#f").onsubmit = async e => {
+    e.preventDefault();
+    const b = e.target.querySelector("button"); b.disabled = true;
+    try {
+      const r = await send("/api/studio/works", "POST", workData(e.target));
+      location.hash = `#/work/${r.work.id}`;
+    } catch (err) { msg($("#m"), err.message); b.disabled = false; }
+  };
+}
+const workForm = (w, R) => `
+  <label>タイトル(必須・${R.limits.title}文字まで)</label><input type="text" name="title" maxlength="${R.limits.title}" value="${esc(w.title)}" required>
+  <label>ジャンル(必須)</label><select name="genre" required><option value="">選んでください</option>${R.genres.map(g => `<option ${g === w.genre ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>
+  <label>あらすじ(${R.limits.blurb}文字まで)</label><textarea name="blurb" maxlength="${R.limits.blurb}">${esc(w.blurb)}</textarea>`;
+const workData = f => ({ title: f.title.value, genre: f.genre.value, blurb: f.blurb.value });
+
+// ---------- 作品 ----------
+async function viewWork(v, id) {
+  const { works } = await api("/api/studio/works");
+  const w = works.find(x => x.id === id);
+  if (!w) throw new Error("作品が見つかりません。");
+  const R = ME.rules, editable = EDITABLE.includes(w.status);
+  v.innerHTML = `<p><a href="#/">← 作品一覧</a></p>
+    <section><h2>${esc(w.title)} ${badge(w.status)}</h2>
+    ${w.status === "rejected" && w.review_note ? `<div class="review">運営から:${esc(w.review_note)}</div>` : ""}
+    ${editable ? `<form id="f">${workForm(w, R)}
+      <label>試し読みに使うページ(第1話のページ番号。カンマ区切りで3つまで)</label><input type="text" name="preview" value="${esc(w.preview_pages.join(","))}">
+      <div class="row"><button>作品の情報を保存</button></div><p class="msg" id="m"></p></form>`
+      : `<p class="note">${esc(w.genre)}</p><p style="white-space:pre-wrap">${esc(w.blurb)}</p><p class="note">審査中・公開後の作品の情報は直せません。</p>`}
+    </section>
+    <section><h2>話</h2>
+    ${w.episodes.length ? `<ul class="list">${w.episodes.map(e => `<li><a href="#/ep/${e.id}">第${e.ep_no}話 ${esc(e.title)}<br><span class="note">${e.page_count}ページ</span></a>${badge(e.status)}</li>`).join("")}</ul>`
+      : `<p class="note">まだ話がありません。</p>`}
+    ${w.status !== "withdrawn" ? `<form id="fe"><label>新しい話のタイトル</label><input type="text" name="title" maxlength="${R.limits.title}" placeholder="例:はじまりの手紙" required>
+      <div class="row"><button class="main">話を追加</button></div><p class="msg" id="me2"></p></form>` : ""}
+    </section>`;
+  if (editable) $("#f").onsubmit = async e => {
+    e.preventDefault();
+    const f = e.target, b = f.querySelector("button"); b.disabled = true;
+    try {
+      const preview = f.preview.value.split(/[,、\s]+/).filter(Boolean).map(Number);
+      await send(`/api/studio/works/${id}`, "PATCH", { ...workData(f), preview_pages: preview });
+      msg($("#m"), "保存しました。", true);
+    } catch (err) { msg($("#m"), err.message); } finally { b.disabled = false; }
+  };
+  const fe = $("#fe");
+  if (fe) fe.onsubmit = async e => {
+    e.preventDefault();
+    const b = e.target.querySelector("button"); b.disabled = true;
+    try {
+      const r = await send(`/api/studio/works/${id}/episodes`, "POST", { title: e.target.title.value });
+      location.hash = `#/ep/${r.episode.id}`;
+    } catch (err) { msg($("#me2"), err.message); b.disabled = false; }
+  };
+}
+
+// ---------- 話(画像の追加・並べ替え・審査に出す) ----------
+async function viewEpisode(v, id) {
+  const { episode: ep, pages } = await api(`/api/studio/episodes/${id}`);
+  const R = ME.rules, ed = ep.editable, max = R.limits.pagesPerEpisode;
+  v.innerHTML = `<p><a href="#/work/${ep.work_id}">← ${esc(ep.work_title)}</a></p>
+    <section><h2>第${ep.ep_no}話 ${esc(ep.title)} ${badge(ep.status)}</h2>
+    ${ep.status === "rejected" && ep.review_note ? `<div class="review">運営から:${esc(ep.review_note)}</div>` : ""}
+    ${ep.status === "submitted" ? `<p class="note">審査待ちです。結果はこのページに表示されます。</p>` : ""}
+    ${ed ? `<form id="ft" class="row"><input type="text" name="title" maxlength="${R.limits.title}" value="${esc(ep.title)}" style="flex:1" required><button>タイトルを保存</button></form><p class="msg" id="mt"></p>` : ""}
+    </section>
+    <section><h2>ページ(${pages.length} / ${max})</h2>
+    ${pages.length ? `<div class="pages">${pages.map((p, i) => `<div class="pg">
+        <img src="/api/studio/pages/${p.id}/image?v=${esc(p.v)}" alt="${p.page_no}ページ" loading="lazy">
+        <div>${p.page_no}</div>
+        ${ed ? `<div class="ops"><button data-mv="${i}" data-d="-1" ${i ? "" : "disabled"} aria-label="前へ">←</button><button data-mv="${i}" data-d="1" ${i < pages.length - 1 ? "" : "disabled"} aria-label="後ろへ">→</button><button data-del="${p.page_no}" aria-label="削除">✕</button></div>` : ""}
+      </div>`).join("")}</div>` : `<p class="note">まだ画像がありません。</p>`}
+    ${ed ? `<label>画像を追加(JPEG・PNG・WebP。ファイル名の番号順に、後ろへ追加します)</label>
+      <input type="file" id="files" accept="image/jpeg,image/png,image/webp" multiple ${pages.length >= max ? "disabled" : ""}>
+      <p class="note">このページの中で幅1080px以内に縮小し、1枚1MB以内にしてから送ります。縦に長すぎる画像(縦が横の9倍より長い)は分けてください。</p>
+      <progress id="pr" value="0" max="1" hidden></progress><p class="msg" id="mp"></p>` : ""}
+    </section>
+    ${ed ? `<section><h2>審査に出す</h2>
+      <p>審査に出すと、結果が出るまで画像やタイトルは直せません。差し戻しになったら、直してもう一度出せます。</p>
+      <p class="statement">${esc(R.submitStatement)}</p>
+      <label class="check"><input type="checkbox" id="agree"><span>上の内容を確認し、すべて当てはまります(<a href="/terms.html" target="_blank">利用規約</a> ${esc(R.termsVersion)}版)</span></label>
+      <div class="row"><button class="main" id="submit" ${pages.length ? "" : "disabled"}>審査に出す</button></div><p class="msg" id="ms"></p></section>` : ""}`;
+  if (!ed) return;
+
+  $("#ft").onsubmit = async e => {
+    e.preventDefault();
+    try { await send(`/api/studio/episodes/${id}`, "PATCH", { title: e.target.title.value }); msg($("#mt"), "保存しました。", true); }
+    catch (err) { msg($("#mt"), err.message); }
+  };
+  // 並べ替え・削除
+  v.querySelectorAll("[data-mv]").forEach(b => b.onclick = async () => {
+    const i = Number(b.dataset.mv), j = i + Number(b.dataset.d), ids = pages.map(p => p.id);
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    try { await send(`/api/studio/episodes/${id}/order`, "POST", { pages: ids }); route(); } catch (err) { msg($("#mp"), err.message); }
+  });
+  v.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
+    if (!confirm(`${b.dataset.del}ページ目を消します。よろしいですか?`)) return;
+    try { await api(`/api/studio/episodes/${id}/pages/${b.dataset.del}`, { method: "DELETE" }); route(); } catch (err) { msg($("#mp"), err.message); }
+  });
+  // 画像の追加
+  $("#files").onchange = async e => {
+    const input = e.target;
+    const files = [...input.files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const pr = $("#pr"), m = $("#mp");
+    if (!files.length) return;
+    if (pages.length + files.length > max) { msg(m, `1話は${max}ページまでです。あと${max - pages.length}枚追加できます。`); input.value = ""; return; }
+    input.disabled = true;
+    let next = pages.length + 1, done = 0;
+    pr.hidden = false; pr.max = files.length; pr.value = 0;
+    try {
+      for (const f of files) {
+        msg(m, `${f.name} を変換して送っています…(${done + 1} / ${files.length})`, true);
+        const img = await convert(f, R.limits.imageBytes);
+        await upload(id, next, img);
+        next++; done++; pr.value = done;
+      }
+      route();
+    } catch (err) {
+      msg(m, `${done}枚追加しました。止まった画像 ${err.message}`);
+      input.value = ""; input.disabled = false;
+      if (done) setTimeout(route, 3000);
+    }
+  };
+  $("#submit").onclick = async () => {
+    if (!$("#agree").checked) return msg($("#ms"), "確認事項にチェックを入れてください。");
+    const b = $("#submit"); b.disabled = true;
+    try { await send(`/api/studio/episodes/${id}/submit`, "POST", { agree: true }); route(); }
+    catch (err) { msg($("#ms"), err.message); b.disabled = false; }
+  };
+}
+
+// 1枚送る。通信の失敗は2回まで送り直す
+async function upload(epId, no, img) {
+  for (let i = 0; ; i++) {
+    try {
+      return await api(`/api/studio/episodes/${epId}/pages/${no}`, {
+        method: "PUT", body: img.blob,
+        headers: { "Content-Type": img.blob.type, "X-Image-Width": String(img.w), "X-Image-Height": String(img.h) },
+      });
+    } catch (e) {
+      if (e.body || i >= 2) throw e; // API が理由を返した失敗は送り直さない
+      await new Promise(r => setTimeout(r, 1000 * (i + 1)));
+    }
+  }
+}
+
+// 画像を幅1080px以内に縮小し、WebP(使えなければ JPEG)にする。maxBytes に収まるまで画質を下げる
+async function convert(file, maxBytes) {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error(`${file.name}:JPEG・PNG・WebP の画像を選んでください`);
+  let bmp;
+  try { bmp = await createImageBitmap(file); } catch { throw new Error(`${file.name}:画像を読み込めませんでした`); }
+  if (bmp.height > bmp.width * 9) throw new Error(`${file.name}:縦に長すぎます。いくつかに分けてください`);
+  const scale = Math.min(1, 1080 / bmp.width);
+  const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); // 透明な部分は白にする
+  g.drawImage(bmp, 0, 0, w, h);
+  if (bmp.close) bmp.close();
+  for (const type of ["image/webp", "image/jpeg"]) {
+    for (const q of [0.85, 0.75, 0.65, 0.5]) {
+      const blob = await new Promise(r => c.toBlob(r, type, q));
+      if (!blob || blob.type !== type) break; // この形式に変換できないブラウザ
+      if (blob.size <= maxBytes) return { blob, w, h };
+    }
+  }
+  throw new Error(`${file.name}:1MB以内にできませんでした`);
+}
 </script>
 </body>
 </html>
