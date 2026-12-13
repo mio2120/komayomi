@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>運営ページ | コマ読み</title>
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="stylesheet" href="/legal.css">
+<style>
+.counts{display:flex;gap:8px;flex-wrap:wrap}
+.counts div{flex:1;min-width:120px;background:var(--bg);border-radius:8px;padding:10px 12px}
+.counts b{display:block;font-size:22px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--sub);font-weight:400}
+.empty{color:var(--sub);padding:12px 0}
+</style>
+</head>
+<body>
+<!-- 段階2 M1:運営の審査一覧。Cloudflare Access の「運営ページ」で守られ、運営のメールアドレスだけが見られる。
+     承認・差し戻しの操作は M3 で追加する -->
+<div class="wrap">
+<header><a href="/">← コマ読みに戻る</a></header>
+<h1>運営ページ</h1>
+<p class="date" id="me">確認しています…</p>
+
+<section>
+<h2>件数</h2>
+<div class="counts">
+  <div>招待した作者<b id="c-authors">-</b></div>
+  <div>審査待ちの話<b id="c-queue">-</b></div>
+  <div>公開中の作品<b id="c-published">-</b></div>
+</div>
+</section>
+
+<section>
+<h2>審査待ち</h2>
+<div id="queue"><p class="empty">読み込み中…</p></div>
+</section>
+<p class="note" id="at"></p>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const sum = o => Object.values(o || {}).reduce((a, b) => a + b, 0);
+(async () => {
+  try {
+    const res = await fetch("/api/admin/queue", { credentials: "same-origin" });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      $("#me").textContent = `${body.error || "読み込めませんでした"}(${res.status}${body.reason ? " / 原因: " + body.reason : ""})`;
+      $("#queue").innerHTML = "";
+      return;
+    }
+    $("#me").textContent = `ログイン中:${body.me}`;
+    $("#c-authors").textContent = sum(body.counts.authors);
+    $("#c-queue").textContent = body.queue.length;
+    $("#c-published").textContent = body.counts.works.published || 0;
+    $("#queue").innerHTML = body.queue.length
+      ? `<table><tr><th>投稿日時</th><th>作者</th><th>作品・話</th><th>ページ</th></tr>${body.queue.map(q =>
+          `<tr><td>${esc(q.submitted_at)}</td><td>${esc(q.pen_name)}</td><td>${esc(q.work_title)}<br>第${q.ep_no}話 ${esc(q.episode_title)}</td><td>${q.page_count}</td></tr>`).join("")}</table>`
+      : `<p class="empty">審査待ちはありません。</p>`;
+    $("#at").textContent = "確認日時:" + new Date(body.checkedAt).toLocaleString("ja-JP");
+  } catch {
+    $("#me").textContent = "通信できませんでした。";
+  }
+})();
+</script>
+</body>
+</html>
