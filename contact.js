@@ -10,6 +10,8 @@ const KOMAYOMI_CONTACT = {
   email: "komayomi604@gmail.com",
   x: "komayomi_1219",
   form: "https://forms.gle/AFJXgSRGn1nrXx5W8",
+  // 掲載の応募フォーム。class="apply-form" の場所(作者向けの案内など)にリンクとして表示する
+  apply: "https://forms.gle/McWUYTtpdYNeAjR39",
 };
 
 // ===== ここから下は表示の処理(通常は変更不要) =====
@@ -29,6 +31,11 @@ const KOMAYOMI_CONTACT = {
     ? `<ul>${items.join("")}</ul>`
     : `<p class="note">問い合わせ窓口(メール・X)は現在準備中です。開設しだい、このページに掲載します。</p>`;
   document.querySelectorAll(".contact").forEach(el => { el.innerHTML = html; });
+  // 応募フォームを案内する場所
+  const apply = (KOMAYOMI_CONTACT.apply || "").trim();
+  document.querySelectorAll(".apply-form").forEach(el => {
+    if (/^https:\/\//.test(apply)) el.innerHTML = `<a href="${esc(apply)}" target="_blank" rel="noopener">応募フォーム</a>`;
+  });
   // 問い合わせフォームだけを案内する場所(作者向けの案内の「審査が遅れているとき」など)
   document.querySelectorAll(".contact-form").forEach(el => {
     el.innerHTML = formOk
