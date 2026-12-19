@@ -49,6 +49,12 @@ button:disabled{opacity:.5}
 <div id="queue"><p class="empty">読み込み中…</p></div>
 </section>
 <section>
+<h2>公開待ち(承認済み)</h2>
+<div id="approved"><p class="empty">読み込み中…</p></div>
+<p class="note">手元のツールで <code>npm run cli -- pull</code> → 取り込み → 公開 → 書き出し → push → <code>npm run cli -- published &lt;slug&gt;</code> の順に公開します(docs/m4-setup.md)。</p>
+</section>
+
+<section>
 <h2>作者を招待する</h2>
 <form id="inv">
   <label>メールアドレス(作者がログインに使う)</label><input type="email" name="email" required>
@@ -91,6 +97,11 @@ const sum = o => Object.values(o || {}).reduce((a, b) => a + b, 0);
       ? `<table><tr><th>投稿日時</th><th>作者</th><th>作品・話</th><th>ページ</th></tr>${body.queue.map(q =>
           `<tr><td>${esc(jst(q.submitted_at))}</td><td>${esc(q.pen_name)}</td><td><a href="/admin/review.html?ep=${q.episode_id}">${esc(q.work_title)}<br>第${q.ep_no}話 ${esc(q.episode_title)}</a></td><td>${q.page_count}</td></tr>`).join("")}</table>`
       : `<p class="empty">審査待ちはありません。</p>`;
+    const ap = body.approved || [];
+    $("#approved").innerHTML = ap.length
+      ? `<table><tr><th>承認日時</th><th>作者</th><th>作品・話</th><th>slug</th></tr>${ap.map(q =>
+          `<tr><td>${esc(jst(q.reviewed_at))}</td><td>${esc(q.pen_name)}</td><td><a href="/admin/review.html?ep=${q.episode_id}">${esc(q.work_title)}<br>第${q.ep_no}話 ${esc(q.episode_title)}</a></td><td>${esc(q.slug || "(未定)")}<br><span class="note">作品ID ${q.work_id}</span></td></tr>`).join("")}</table>`
+      : `<p class="empty">公開待ちはありません。</p>`;
     $("#at").textContent = "確認日時:" + new Date(body.checkedAt).toLocaleString("ja-JP");
   } catch {
     $("#me").textContent = "通信できませんでした。";

@@ -169,7 +169,8 @@ async function viewWork(v, id) {
   const R = ME.rules, editable = EDITABLE.includes(w.status);
   v.innerHTML = `<p><a href="#/">← 作品一覧</a></p>
     <section><h2>${esc(w.title)} ${badge(w.status)}</h2>
-    ${w.status === "rejected" && w.review_note ? `<div class="review">運営から:${esc(w.review_note)}</div>` : ""}
+    ${["rejected", "withdrawn"].includes(w.status) && w.review_note ? `<div class="review">運営から:${esc(w.review_note)}</div>` : ""}
+    ${w.status === "withdrawn" ? `<p class="note">この作品は取り下げました。サイトには表示されません。</p>` : ""}
     ${editable ? `<form id="f">${workForm(w, R)}
       <label>試し読みに使うページ(第1話のページ番号。カンマ区切りで3つまで)</label><input type="text" name="preview" value="${esc(w.preview_pages.join(","))}">
       <div class="row"><button>作品の情報を保存</button></div><p class="msg" id="m"></p></form>`

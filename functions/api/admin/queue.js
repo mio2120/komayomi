@@ -4,7 +4,7 @@
 export async function onRequestGet({ data, env }) {
   if (!env.DB) return Response.json({ error: "データベースが結び付けられていません", reason: "db_not_bound" }, { status: 500 });
   try {
-    const [authors, works, queue] = await env.DB.batch([
+    const [authors, works, queue, approved] = await env.DB.batch([
       env.DB.prepare("SELECT status, COUNT(*) AS n FROM authors GROUP BY status"),
       env.DB.prepare("SELECT status, COUNT(*) AS n FROM works GROUP BY status"),
       // 審査待ちの話(古いものから)。ページ数も一緒に数える
@@ -19,12 +19,21 @@ export async function onRequestGet({ data, env }) {
         WHERE e.status = 'submitted'
         ORDER BY e.submitted_at, e.id
         LIMIT 100`),
+      // 承認済みで公開待ちの話(M4:手元のツールで pull → 公開する)
+      env.DB.prepare(`
+        SELECT e.id AS episode_id, e.ep_no, e.title AS episode_title, e.reviewed_at,
+               w.id AS work_id, w.title AS work_title, w.slug, a.pen_name
+        FROM episodes e JOIN works w ON w.id = e.work_id JOIN authors a ON a.id = w.author_id
+        WHERE e.status = 'approved' AND w.status <> 'withdrawn'
+        ORDER BY e.reviewed_at, e.id
+        LIMIT 100`),
     ]);
     const toCounts = rows => Object.fromEntries(rows.results.map(r => [r.status, r.n]));
     return Response.json({
       me: data.user.email,
       counts: { authors: toCounts(authors), works: toCounts(works) },
       queue: queue.results,
+      approved: approved.results,
       checkedAt: new Date().toISOString(),
     });
   } catch (e) {

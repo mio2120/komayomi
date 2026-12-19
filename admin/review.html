@@ -51,7 +51,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const jst = s => (s ? new Date(String(s).replace(" ", "T") + "Z").toLocaleString("ja-JP") : "");
 const STATUS = { draft: "下書き", submitted: "審査待ち", rejected: "差し戻し", approved: "承認済み", published: "公開中", withdrawn: "取り下げ" };
-const ACTION = { submit: "審査に出した", approve: "承認", reject: "差し戻し", create_work: "作品を作成", edit_work: "作品を編集", create_episode: "話を作成" };
+const ACTION = { submit: "審査に出した", approve: "承認", reject: "差し戻し", publish: "公開", withdraw: "取り下げ", create_work: "作品を作成", edit_work: "作品を編集", create_episode: "話を作成" };
 const badge = s => `<span class="badge ${esc(s)}">${esc(STATUS[s] || s)}</span>`;
 const id = new URLSearchParams(location.search).get("ep");
 
@@ -107,6 +107,12 @@ async function load() {
     <textarea id="note" maxlength="500" placeholder="例:5ページ目の文字が読めないので、解像度を上げてもう一度出してください。"></textarea>
     <div class="row"><button class="ng" id="reject">差し戻す</button></div><p class="msg" id="mr"></p>
   </section>` : ""}
+  ${e.work_status !== "withdrawn" ? `<section><h2>作品を取り下げる</h2>
+    <p class="note">作者からの取り下げ・削除の依頼、または掲載しないと決めたときに使います。この作品のすべての話が「取り下げ」になり、作者は直せなくなります。元に戻す操作はありません。</p>
+    <p class="note">サイトに公開済みの作品は、このあと手元のツールで <code>npm run cli -- unpublish &lt;slug&gt;</code> → export → push を行ってください。</p>
+    <textarea id="wnote" maxlength="500" placeholder="理由(任意・作者の画面に表示されます)"></textarea>
+    <div class="row"><button class="ng" id="withdraw">作品を取り下げる</button></div><p class="msg" id="mw"></p>
+  </section>` : ""}
   <section><h2>同意の記録</h2>
     ${d.consents.length ? d.consents.map(c => `<p class="note">${esc(jst(c.agreed_at))}・${c.work_id ? "この作品の投稿" : "作者登録"}・規約 ${esc(c.terms_version)}版</p><div class="statement">${esc(c.statement)}</div>`).join("") : `<p class="msg err">同意の記録がありません。承認しないでください。</p>`}
     ${!workConsent ? `<p class="msg err">この作品の投稿時の同意がありません。</p>` : ""}
@@ -114,6 +120,16 @@ async function load() {
   <section><h2>操作の記録</h2>
     <ul class="hist">${d.history.map(h => `<li>${esc(jst(h.at))}・${esc(ACTION[h.action] || h.action)}・${esc(h.actor)}${h.detail && h.action !== "approve" ? `<br>${esc(h.detail)}` : ""}</li>`).join("")}</ul>
   </section>`;
+  const wb = $("#withdraw");
+  if (wb) wb.onclick = async () => {
+    if (!confirm(`作品「${e.work_title}」を取り下げます。元に戻せません。よろしいですか?`)) return;
+    wb.disabled = true;
+    try {
+      const r = await post(`/api/admin/works/${e.work_id}/withdrawn`, { note: $("#wnote").value });
+      await load(); scrollTo(0, 0);
+      if (r.slug && r.was === "published") alert(`サイトから消すには、手元のツールで npm run cli -- unpublish ${r.slug} → export → push を行ってください。`);
+    } catch (err) { msg($("#mw"), err.message); wb.disabled = false; }
+  };
   if (!open) return;
   $("#approve").onclick = async () => {
     const checks = Object.fromEntries([...document.querySelectorAll("input[name=c]")].map(c => [c.value, c.checked]));
