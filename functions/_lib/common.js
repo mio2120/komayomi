@@ -2,15 +2,23 @@
 // このファイルには onRequest などの書き出しがないので、URL(ルート)にはならない。
 
 // 規約の版。規約を改訂したら、この日付も変える(同意の記録 consents に残る)
-export const TERMS_VERSION = "2026-12-06";
+export const TERMS_VERSION = "2026-12-19";
 
 // 作者登録のときに同意してもらう文面
 export const REGISTER_STATEMENT =
   "利用規約(" + TERMS_VERSION + "版)とプライバシーポリシーを読み、同意しました。";
 
+// 作者が最後に同意した規約の版(作者登録・規約の改定時の同意。作品ごとの同意は含めない)。未同意なら null
+export async function agreedVersion(env, authorId) {
+  const r = await env.DB.prepare(
+    "SELECT terms_version FROM consents WHERE author_id = ? AND work_id IS NULL ORDER BY id DESC LIMIT 1",
+  ).bind(authorId).first();
+  return r ? r.terms_version : null;
+}
+
 // 審査に出すときに同意してもらう文面(画面にも同じものを表示する)
 export const SUBMIT_STATEMENT = [
-  "この話は自分が描いたもの、または掲載する権利を持っているものです。",
+  "この話は自分が作ったもの、または掲載する権利を持っているものです。AI を使った場合は、作品の情報にそのことを書いています。",
   "全年齢向けの内容です(性的・暴力的な表現が過度でない)。",
   "コマ読みでの掲載(試し読み・表紙の表示・共有画像を含む)を許可します。著作権は自分のままで、いつでも取り下げを申し出られることを理解しています。",
 ].join("\n");
@@ -20,7 +28,7 @@ export const GENRES = ["SF", "ファンタジー", "学園", "恋愛", "コメ�
 export const LIMITS = {
   penName: 30,
   title: 60,
-  blurb: 300,
+  blurb: 300, aiNote: 100,
   note: 300,
   reviewNote: 500,     // 差し戻しの理由
   worksPerAuthor: 20,
@@ -88,7 +96,11 @@ export function workFields(body) {
   if (!GENRES.includes(body.genre)) return { error: "ジャンルを一覧から選んでください" };
   const blurb = textField(body.blurb, { label: "あらすじ", max: LIMITS.blurb, multiline: true });
   if (blurb.error) return { error: blurb.error };
-  return { value: { title: title.value, genre: body.genre, blurb: blurb.value } };
+  // AI の使用:使ったら ai_used: true と、任意で使い方の説明(作品ページに表示する)
+  const ai_used = body.ai_used === true;
+  const note = textField(ai_used ? body.ai_note : "", { label: "AI の使い方", max: LIMITS.aiNote });
+  if (note.error) return { error: note.error };
+  return { value: { title: title.value, genre: body.genre, blurb: blurb.value, ai_used, ai_note: note.value } };
 }
 
 // D1 の失敗を、画面に出せる形にする

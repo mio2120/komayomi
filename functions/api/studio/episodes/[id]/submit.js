@@ -1,6 +1,6 @@
 // POST /api/studio/episodes/:id/submit … 話を審査に出す。送る内容: { agree: true }
 // 同意の文面(SUBMIT_STATEMENT)と規約の版を consents に記録する。作品が下書き・差し戻しなら、作品も審査待ちにする
-import { json, fail, readJson, idParam, dbFail, ownEpisode, auditStmt, EDITABLE, TERMS_VERSION, SUBMIT_STATEMENT } from "../../../../_lib/common.js";
+import { json, fail, readJson, idParam, dbFail, ownEpisode, auditStmt, agreedVersion, EDITABLE, TERMS_VERSION, SUBMIT_STATEMENT } from "../../../../_lib/common.js";
 
 export async function onRequestPost({ request, env, data, params }) {
   const id = idParam(params.id);
@@ -13,6 +13,9 @@ export async function onRequestPost({ request, env, data, params }) {
     if (!ep) return fail(404, "話が見つかりません", "not_found");
     if (!EDITABLE.includes(ep.status)) return fail(409, "この話は審査中か、公開済みです", "not_editable");
     if (ep.work_status === "withdrawn") return fail(409, "取り下げた作品の話は出せません", "not_editable");
+    if ((await agreedVersion(env, data.author.id)) !== TERMS_VERSION) {
+      return fail(409, `利用規約が改定されました(${TERMS_VERSION}版)。作者ページのトップで新しい規約に同意してから出してください`, "terms_outdated");
+    }
     const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM pages WHERE episode_id = ?").bind(id).first();
     if (!n.n) return fail(400, "画像を1枚以上追加してください", "no_pages");
     await env.DB.batch([

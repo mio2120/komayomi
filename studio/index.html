@@ -91,6 +91,7 @@ async function route() {
     if (h === "/profile") return viewRegister(v, false);
     if ((m = h.match(/^\/work\/(\d+)$/))) return await viewWork(v, Number(m[1]));
     if ((m = h.match(/^\/ep\/(\d+)$/))) return await viewEpisode(v, Number(m[1]));
+    if (ME.author.terms_version !== ME.rules.termsVersion) return viewReagree(v);
     return await viewWorks(v);
   } catch (e) {
     v.innerHTML = `<section><p class="msg err">${esc(e.message)}</p></section>`;
@@ -109,7 +110,7 @@ function viewNotInvited(v) {
 function viewRegister(v, first) {
   const a = ME.author, R = ME.rules;
   v.innerHTML = `${first ? "" : `<p><a href="#/">← 作品一覧</a></p>`}<section><h2>${first ? "作者登録" : "プロフィール"}</h2>
-    ${first ? `<p>はじめに、作品ページに表示するペンネームと、載せてよいリンクを登録してください。</p>` : ""}
+    ${first ? `<p>はじめに、作品ページに表示するペンネームと、載せてよいリンクを登録してください。投稿の流れと画像の決まりは<a href="/guide.html" target="_blank">作者向けの案内</a>にあります。</p>` : ""}
     <form id="f">
       <label>ペンネーム(必須・${R.limits.penName}文字まで)</label><input type="text" name="pen_name" maxlength="${R.limits.penName}" value="${esc(a.pen_name)}" required>
       <label>X(アカウント名か URL。任意)</label><input type="text" name="x" value="${esc(a.links.x || "")}" placeholder="@komayomi">
@@ -134,6 +135,26 @@ function viewRegister(v, first) {
   };
 }
 
+// ---------- 規約の改定への同意 ----------
+function viewReagree(v) {
+  const R = ME.rules;
+  v.innerHTML = `<section><h2>利用規約・プライバシーポリシーを改定しました</h2>
+    <p>作者ページを続けて使うには、新しい版(${esc(R.termsVersion)}版)を読み、同意してください。前に同意した版:${esc(ME.author.terms_version || "なし")}</p>
+    <p><a href="/terms.html" target="_blank">利用規約</a>・<a href="/privacy.html" target="_blank">プライバシーポリシー</a>・<a href="/guide.html" target="_blank">作者向けの案内</a></p>
+    <label class="check"><input type="checkbox" id="ag"><span><a href="/terms.html" target="_blank">利用規約</a>と<a href="/privacy.html" target="_blank">プライバシーポリシー</a>を読み、同意します(${esc(R.termsVersion)}版)</span></label>
+    <div class="row"><button class="main" id="ok">同意して続ける</button></div><p class="msg" id="m"></p></section>`;
+  $("#ok").onclick = async () => {
+    if (!$("#ag").checked) return msg($("#m"), "同意のチェックを入れてください");
+    $("#ok").disabled = true;
+    try {
+      const a = ME.author;
+      const r = await send("/api/studio/register", "POST", { pen_name: a.pen_name, links: a.links, agree: true });
+      ME.author = r.author;
+      route();
+    } catch (err) { msg($("#m"), err.message); $("#ok").disabled = false; }
+  };
+}
+
 // ---------- 作品一覧 ----------
 async function viewWorks(v) {
   const { works } = await api("/api/studio/works");
@@ -143,9 +164,10 @@ async function viewWorks(v) {
       : `<p class="note">まだ作品がありません。下から作品を作ってください。</p>`}
     </section>
     <section><h2>新しい作品を作る</h2>
-    <form id="f">${workForm({ title: "", genre: "", blurb: "" }, R)}
+    <form id="f">${workForm({ title: "", genre: "", blurb: "", ai_used: false, ai_note: "" }, R)}
       <div class="row"><button class="main">作品を作る</button></div><p class="msg" id="m"></p></form></section>
-    <section><h2>プロフィール</h2><p>ペンネーム:${esc(ME.author.pen_name)}</p><div class="row"><a class="btn" href="#/profile">変更する</a></div></section>`;
+    <section><h2>プロフィール</h2><p>ペンネーム:${esc(ME.author.pen_name)}</p><div class="row"><a class="btn" href="#/profile">変更する</a></div></section>
+    <p class="note">投稿の流れ・画像の決まり・審査の目安:<a href="/guide.html" target="_blank">作者向けの案内</a> / <a href="/terms.html" target="_blank">利用規約</a> / <a href="/privacy.html" target="_blank">プライバシーポリシー</a></p>`;
   $("#f").onsubmit = async e => {
     e.preventDefault();
     const b = e.target.querySelector("button"); b.disabled = true;
@@ -158,8 +180,10 @@ async function viewWorks(v) {
 const workForm = (w, R) => `
   <label>タイトル(必須・${R.limits.title}文字まで)</label><input type="text" name="title" maxlength="${R.limits.title}" value="${esc(w.title)}" required>
   <label>ジャンル(必須)</label><select name="genre" required><option value="">選んでください</option>${R.genres.map(g => `<option ${g === w.genre ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>
-  <label>あらすじ(${R.limits.blurb}文字まで)</label><textarea name="blurb" maxlength="${R.limits.blurb}">${esc(w.blurb)}</textarea>`;
-const workData = f => ({ title: f.title.value, genre: f.genre.value, blurb: f.blurb.value });
+  <label>あらすじ(${R.limits.blurb}文字まで)</label><textarea name="blurb" maxlength="${R.limits.blurb}">${esc(w.blurb)}</textarea>
+  <label class="check"><input type="checkbox" name="ai_used" ${w.ai_used ? "checked" : ""}><span>この作品の制作に AI(画像生成など)を使っています(作品ページに「AI 使用」と表示されます)</span></label>
+  <label>AI の使い方(任意・${R.limits.aiNote}文字まで。例:背景の一部に画像生成 AI を使用)</label><input type="text" name="ai_note" maxlength="${R.limits.aiNote}" value="${esc(w.ai_note || "")}">`;
+const workData = f => ({ title: f.title.value, genre: f.genre.value, blurb: f.blurb.value, ai_used: f.ai_used.checked, ai_note: f.ai_used.checked ? f.ai_note.value : "" });
 
 // ---------- 作品 ----------
 async function viewWork(v, id) {
@@ -174,7 +198,7 @@ async function viewWork(v, id) {
     ${editable ? `<form id="f">${workForm(w, R)}
       <label>試し読みに使うページ(第1話のページ番号。カンマ区切りで3つまで)</label><input type="text" name="preview" value="${esc(w.preview_pages.join(","))}">
       <div class="row"><button>作品の情報を保存</button></div><p class="msg" id="m"></p></form>`
-      : `<p class="note">${esc(w.genre)}</p><p style="white-space:pre-wrap">${esc(w.blurb)}</p><p class="note">審査中・公開後の作品の情報は直せません。</p>`}
+      : `<p class="note">${esc(w.genre)}${w.ai_used ? `・AI 使用${w.ai_note ? "(" + esc(w.ai_note) + ")" : ""}` : ""}</p><p style="white-space:pre-wrap">${esc(w.blurb)}</p><p class="note">審査中・公開後の作品の情報は直せません。</p>`}
     </section>
     <section><h2>話</h2>
     ${w.episodes.length ? `<ul class="list">${w.episodes.map(e => `<li><a href="#/ep/${e.id}">第${e.ep_no}話 ${esc(e.title)}<br><span class="note">${e.page_count}ページ</span></a>${badge(e.status)}</li>`).join("")}</ul>`

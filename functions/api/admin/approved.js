@@ -8,7 +8,7 @@ export async function onRequestGet({ env }) {
   try {
     const [eps, pages, consents, published] = await env.DB.batch([
       env.DB.prepare(`SELECT e.id, e.work_id, e.ep_no, e.title, e.reviewed_at,
-                             w.slug, w.title AS work_title, w.genre, w.blurb, w.preview_pages, w.status AS work_status,
+                             w.slug, w.title AS work_title, w.genre, w.blurb, w.ai_used, w.ai_note, w.preview_pages, w.status AS work_status,
                              a.id AS author_id, a.pen_name, a.links
                       FROM episodes e JOIN works w ON w.id = e.work_id JOIN authors a ON a.id = w.author_id
                       WHERE e.status = 'approved' AND w.status <> 'withdrawn'
@@ -30,6 +30,7 @@ export async function onRequestGet({ env }) {
         works.set(e.work_id, {
           work_id: e.work_id, slug: e.slug, title: e.work_title, genre: e.genre, blurb: e.blurb,
           preview_pages: JSON.parse(e.preview_pages || "[1,2,3]"), status: e.work_status,
+          ai: e.ai_used ? { used: true, note: e.ai_note || "" } : { used: false },
           author: { id: e.author_id, pen_name: e.pen_name, links: JSON.parse(e.links || "{}") },
           consent,
           published_episodes: published.results.filter(p => p.work_id === e.work_id).map(p => p.ep_no),

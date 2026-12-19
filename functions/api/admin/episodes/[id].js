@@ -9,7 +9,7 @@ export async function onRequestGet({ env, params }) {
   try {
     const ep = await env.DB.prepare(
       `SELECT e.id, e.work_id, e.ep_no, e.title, e.status, e.review_note, e.submitted_at, e.reviewed_at,
-              w.title AS work_title, w.genre, w.blurb, w.preview_pages, w.status AS work_status, w.review_note AS work_review_note,
+              w.title AS work_title, w.genre, w.blurb, w.ai_used, w.ai_note, w.preview_pages, w.status AS work_status, w.review_note AS work_review_note,
               a.id AS author_id, a.pen_name, a.is_minor, a.links, a.status AS author_status, a.note AS author_note
        FROM episodes e JOIN works w ON w.id = e.work_id JOIN authors a ON a.id = w.author_id
        WHERE e.id = ?`,
@@ -23,7 +23,7 @@ export async function onRequestGet({ env, params }) {
                       WHERE target = ? OR target = ? ORDER BY id DESC LIMIT 50`).bind(`episode:${id}`, `work:${ep.work_id}`),
     ]);
     return json({
-      episode: { ...ep, links: JSON.parse(ep.links || "{}"), preview_pages: JSON.parse(ep.preview_pages || "[1,2,3]") },
+      episode: { ...ep, ai_used: !!ep.ai_used, links: JSON.parse(ep.links || "{}"), preview_pages: JSON.parse(ep.preview_pages || "[1,2,3]") },
       pages: pages.results.map(({ r2_key, ...p }) => ({ ...p, v: keyVersion(r2_key) })),
       consents: consents.results,
       history: history.results,

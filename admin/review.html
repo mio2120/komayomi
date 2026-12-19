@@ -84,6 +84,7 @@ async function load() {
       <dt>作品</dt><dd>${esc(e.work_title)} ${badge(e.work_status)}</dd>
       <dt>ジャンル</dt><dd>${esc(e.genre)}</dd>
       <dt>あらすじ</dt><dd>${esc(e.blurb) || "(なし)"}</dd>
+      <dt>AI の使用</dt><dd>${e.ai_used ? `<b>あり</b>${e.ai_note ? "(" + esc(e.ai_note) + ")" : ""}` : "なし"}</dd>
       <dt>試し読み</dt><dd>${esc(e.preview_pages.join(", "))} ページ目</dd>
       <dt>作者</dt><dd>${esc(e.pen_name)}${e.is_minor ? "(未成年・保護者の同意確認済みで招待)" : ""}</dd>
       <dt>リンク</dt><dd>${["x", "pixiv", "site"].filter(k => L[k]).map(k => `<a href="${esc(L[k])}" target="_blank" rel="noopener noreferrer">${esc(L[k])}</a>`).join("<br>") || "(なし)"}</dd>

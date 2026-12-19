@@ -68,6 +68,7 @@ h1,h2,.title{font-family:"Dela Gothic One","Noto Sans JP",sans-serif;font-weight
 .info .title{font-size:20px;line-height:1.25}
 .info p{font-size:13px;color:#c3c8d6;margin-top:4px;line-height:1.5}
 .tag{display:inline-block;font-size:11px;padding:2px 8px;border:1px solid #ffffff66;border-radius:99px;margin-bottom:6px}
+.tag+.tag{margin-left:6px}
 .btn{flex:none;background:var(--acc);color:var(--accfg);border:0;border-radius:99px;padding:12px 18px;font:inherit;font-weight:700;font-size:14px;cursor:pointer}
 .hint{position:absolute;top:10px;left:0;right:0;text-align:center;font-size:12px;color:#ffffffaa;pointer-events:none}
 /* リーダーは画面いっぱい(上下のセーフエリアも含む)に表示する。
@@ -133,7 +134,7 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
       <div class="cont" id="cont" hidden></div>
       <div class="grid" id="grid"></div>
       <!-- 一覧の一番下に規約ページへのリンクを置く(ページは legal.css を使う別ファイル) -->
-      <div class="legal"><a href="/terms.html">利用規約</a><a href="/privacy.html">プライバシーポリシー</a><a href="/takedown.html">削除依頼</a></div>
+      <div class="legal"><a href="/terms.html">利用規約</a><a href="/privacy.html">プライバシーポリシー</a><a href="/takedown.html">削除依頼</a><a href="/guide.html">作者向けの案内</a></div>
     </div>
   </section>
   <section class="screen" id="s-feed">
@@ -307,7 +308,7 @@ function renderList(){
   if(genre===FAV_CHIP&&!WORKS.some(isFav))genre="すべて"; // お気に入りが0件になったら「すべて」に戻す
   $("#chips").innerHTML=genres().map(g=>`<button class="chip" aria-pressed="${g===genre}" data-g="${esc(g)}">${esc(g)}</button>`).join("");
   const ws=WORKS.filter(w=>genre==="すべて"||(genre===FAV_CHIP?isFav(w):w.genre===genre));
-  $("#grid").innerHTML=ws.map(w=>`<button class="card" data-id="${w.id}"><div class="cv">${isFav(w)?'<span class="fav" aria-label="お気に入り">★</span>':""}${coverHtml(w)}</div><b>${esc(w.title)}</b><span>${esc(w.genre)}</span></button>`).join("");
+  $("#grid").innerHTML=ws.map(w=>`<button class="card" data-id="${w.id}"><div class="cv">${isFav(w)?'<span class="fav" aria-label="お気に入り">★</span>':""}${coverHtml(w)}</div><b>${esc(w.title)}</b><span>${esc(w.genre)}${w.ai&&w.ai.used?"・AI 使用":""}</span></button>`).join("");
   renderContinue();
 }
 // 「続きから読む」: 読みかけの作品を新しく読んだ順に最大10件。押すと記録した話・ページから開く
@@ -327,7 +328,7 @@ $("#grid").onclick=e=>{const c=e.target.closest("[data-id]");if(!c)return;const 
 function renderFeed(){
   const order=[...WORKS].sort(()=>Math.random()-.5);
   // 試し読みの枚数は作品ごとに違う(実データは1〜3枚)ので、ページ数に合わせて点(dots)を作る
-  $("#feed").innerHTML=order.map(w=>{const pv=previewHtml(w);return `<div class="slide"><div class="pages">${pv.join("")}</div><div class="dots">${pv.map((_,p)=>`<i class="${p?"":"on"}"></i>`).join("")}</div><div class="info"><div class="meta"><span class="tag">${esc(w.genre)}</span><div class="title">${esc(w.title)}</div><p>${esc(w.blurb)}</p></div><button class="favbtn" data-fav="${w.id}" aria-pressed="${isFav(w)}" aria-label="お気に入り">${isFav(w)?"★":"☆"}</button><button class="btn" data-id="${w.id}">続きを読む</button></div></div>`}).join("");
+  $("#feed").innerHTML=order.map(w=>{const pv=previewHtml(w);return `<div class="slide"><div class="pages">${pv.join("")}</div><div class="dots">${pv.map((_,p)=>`<i class="${p?"":"on"}"></i>`).join("")}</div><div class="info"><div class="meta"><span class="tag">${esc(w.genre)}</span>${w.ai&&w.ai.used?`<span class="tag">AI 使用</span>`:""}<div class="title">${esc(w.title)}</div><p>${esc(w.blurb)}</p></div><button class="favbtn" data-fav="${w.id}" aria-pressed="${isFav(w)}" aria-label="お気に入り">${isFav(w)?"★":"☆"}</button><button class="btn" data-id="${w.id}">続きを読む</button></div></div>`}).join("");
   document.querySelectorAll(".pages").forEach(el=>el.addEventListener("scroll",()=>{
     const i=Math.round(el.scrollLeft/el.clientWidth);
     el.nextElementSibling.querySelectorAll("i").forEach((d,k)=>d.classList.toggle("on",k===i));
