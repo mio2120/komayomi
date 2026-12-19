@@ -22,6 +22,7 @@ export const LIMITS = {
   title: 60,
   blurb: 300,
   note: 300,
+  reviewNote: 500,     // 差し戻しの理由
   worksPerAuthor: 20,
   episodesPerWork: 200,
   pagesPerEpisode: 60,   // 手元のツールと同じ

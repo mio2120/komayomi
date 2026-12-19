@@ -29,7 +29,7 @@ button:disabled{opacity:.5}
 </head>
 <body>
 <!-- 段階2 M1:運営の審査一覧。Cloudflare Access の「運営ページ」で守られ、運営のメールアドレスだけが見られる。
-     M2 で作者の招待と一覧を追加。承認・差し戻しの操作は M3 で追加する -->
+     M2 で作者の招待と一覧を追加。M3 で審査画面(review.html)へのリンクを追加 -->
 <div class="wrap">
 <header><a href="/">← コマ読みに戻る</a></header>
 <h1>運営ページ</h1>
@@ -89,7 +89,7 @@ const sum = o => Object.values(o || {}).reduce((a, b) => a + b, 0);
     $("#c-published").textContent = body.counts.works.published || 0;
     $("#queue").innerHTML = body.queue.length
       ? `<table><tr><th>投稿日時</th><th>作者</th><th>作品・話</th><th>ページ</th></tr>${body.queue.map(q =>
-          `<tr><td>${esc(jst(q.submitted_at))}</td><td>${esc(q.pen_name)}</td><td>${esc(q.work_title)}<br>第${q.ep_no}話 ${esc(q.episode_title)}</td><td>${q.page_count}</td></tr>`).join("")}</table>`
+          `<tr><td>${esc(jst(q.submitted_at))}</td><td>${esc(q.pen_name)}</td><td><a href="/admin/review.html?ep=${q.episode_id}">${esc(q.work_title)}<br>第${q.ep_no}話 ${esc(q.episode_title)}</a></td><td>${q.page_count}</td></tr>`).join("")}</table>`
       : `<p class="empty">審査待ちはありません。</p>`;
     $("#at").textContent = "確認日時:" + new Date(body.checkedAt).toLocaleString("ja-JP");
   } catch {
