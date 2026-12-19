@@ -7,9 +7,9 @@
 //            審査が遅れているときの問い合わせ先として、作者向けの案内で class="contact-form" の場所にも表示する
 //   空("")のままの項目は表示しない。すべて空なら「窓口は準備中」と表示する。
 const KOMAYOMI_CONTACT = {
-  email: "",
-  x: "",
-  form: "",
+  email: "komayomi604@gmail.com",
+  x: "komayomi_1219",
+  form: "https://forms.gle/AFJXgSRGn1nrXx5W8",
 };
 
 // ===== ここから下は表示の処理(通常は変更不要) =====
