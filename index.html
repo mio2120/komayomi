@@ -59,6 +59,9 @@ h1,h2,.title{font-family:"Dela Gothic One","Noto Sans JP",sans-serif;font-weight
 .likebtn[aria-pressed="true"]{border-color:#e0245e}
 .end .lk{margin-bottom:24px}
 .end .lk[hidden]{display:none}
+.sup{margin-top:28px}
+.sup a{display:inline-block;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:99px;padding:10px 20px;font-size:14px;font-weight:700;text-decoration:none}
+.end .sup p{font-size:12px;margin:8px 0 0}
 .cm{max-width:560px;margin:32px auto 0;text-align:left}
 .cm[hidden]{display:none}
 .cm h3{font-size:15px;margin-bottom:10px}
@@ -376,6 +379,13 @@ $("#feed").onclick=e=>{
 let reading={id:0,ep:0};
 // リーダー。ep は話の並び順(0始まり)、page は開いたときに表示するページ(0始まり、「続きから」で使う)。
 // fromHistory は戻る/進む操作で開くとき true(そのときは履歴を増やさない)。ダミー作品は第1話のみ
+// 作者の応援リンク(外部サービス)。運営が確かめて書き出したものだけが works.json に入っている。
+// どこへ移動するか分かるよう、移動先のドメインも出す
+function supportHtml(w){
+  const s=REAL&&w.links&&w.links.support;
+  if(!s||!s.startsWith("https://"))return "";
+  return `<div class="sup"><a href="${esc(s)}" target="_blank" rel="noopener noreferrer">作者を応援する(外部サイト)</a><p>${esc(new URL(s).hostname)} に移動します</p></div>`;
+}
 function openReader(id,ep=0,page=0,fromHistory=false){
   const w=WORKS[id];
   const next=WORKS[(id+1)%WORKS.length];
@@ -395,7 +405,7 @@ function openReader(id,ep=0,page=0,fromHistory=false){
     for(let p=0;p<8;p++)h+=`<div class="pg">${art(w,p%5+1)}</div>`;
     end=`<p>第1話はここまで。次のおすすめ:</p><button class="btn" data-next="${next.id}">${esc(next.title)}を読む</button>`;
   }
-  $("#rbody").innerHTML=h+`<div class="end"><div class="lk" hidden><button class="likebtn" data-like aria-pressed="false"></button></div>${end}<section class="cm" hidden></section></div>`;$("#rbody").scrollTop=0;
+  $("#rbody").innerHTML=h+`<div class="end"><div class="lk" hidden><button class="likebtn" data-like aria-pressed="false"></button></div>${end}${supportHtml(w)}<section class="cm" hidden></section></div>`;$("#rbody").scrollTop=0;
   // 下部のバー: いま開いている作品と話を覚えておき、前後の話があるかでボタンを押せる/押せないにする
   // (ダミー作品は第1話しかないので、どちらも押せない)
   const count=REAL?w.episodes.length:1;

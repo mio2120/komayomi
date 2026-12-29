@@ -88,6 +88,7 @@ async function load() {
       <dt>試し読み</dt><dd>${esc(e.preview_pages.join(", "))} ページ目</dd>
       <dt>作者</dt><dd>${esc(e.pen_name)}${e.is_minor ? "(未成年・保護者の同意確認済みで招待)" : ""}</dd>
       <dt>リンク</dt><dd>${["x", "pixiv", "site"].filter(k => L[k]).map(k => `<a href="${esc(L[k])}" target="_blank" rel="noopener noreferrer">${esc(L[k])}</a>`).join("<br>") || "(なし)"}</dd>
+      <dt>応援リンク</dt><dd>${L.support ? `<a href="${esc(L.support)}" target="_blank" rel="noopener noreferrer">${esc(L.support)}</a>` : "(なし)"}</dd>
       <dt>運営メモ</dt><dd>${esc(e.author_note) || "(なし)"}</dd>
     </dl>
     ${prevReject && open ? `<div class="warn">前回の差し戻し(${esc(jst(prevReject.at))}):${esc(prevReject.detail)}</div>` : ""}
@@ -101,6 +102,7 @@ async function load() {
     <label class="check"><input type="checkbox" name="c" value="all_ages"><span>全年齢向けの内容である(性的・暴力的な表現が過度でない)</span></label>
     <label class="check"><input type="checkbox" name="c" value="original"><span>自作、または権利を持つ作品である(無断転載ではない)</span></label>
     <label class="check"><input type="checkbox" name="c" value="consent"><span>作者の同意の記録がある(下の「同意の記録」)</span></label>
+    ${L.support ? `<label class="check"><input type="checkbox" name="c" value="support"><span>応援リンクを開き、作者本人の、全年齢向けのページであることを確かめた</span></label>` : ""}
     <div class="row"><button class="ok" id="approve">承認する</button></div><p class="msg" id="ma"></p>
   </section>
   <section><h2>差し戻す</h2>

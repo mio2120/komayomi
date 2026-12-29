@@ -17,6 +17,7 @@ button.del{color:#d33;border-color:#d33}
 button:disabled{opacity:.5;cursor:default}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
 .check{display:flex;gap:8px;align-items:flex-start;color:var(--ink);font-size:14px;margin:8px 0}
+.check[hidden]{display:none}
 .check input{margin-top:5px}
 .msg{margin-top:10px;font-size:14px}
 .msg:empty{display:none}
@@ -117,18 +118,25 @@ function viewRegister(v, first) {
       <label>X(アカウント名か URL。任意)</label><input type="text" name="x" value="${esc(a.links.x || "")}" placeholder="@komayomi">
       <label>pixiv(URL。任意)</label><input type="text" name="pixiv" value="${esc(a.links.pixiv || "")}" placeholder="https://www.pixiv.net/users/...">
       <label>サイト(URL。任意)</label><input type="text" name="site" value="${esc(a.links.site || "")}" placeholder="https://...">
-      <p class="note">ペンネームとリンクは作品ページに表示されます。メールアドレスは表示しません。</p>
+      <label>応援リンク(${esc(R.supportServices.join("・"))} の自分のページの URL。任意)</label><input type="text" name="support" value="${esc(a.links.support || "")}" placeholder="https://ofuse.me/...">
+      <p class="note">話の最後と作品ページに「作者を応援する」として表示します。全年齢向けのページだけ登録できます。</p>
+      <label class="check" id="sok" hidden><input type="checkbox" name="support_ok"><span>${esc(R.supportStatement)}</span></label>
+      <p class="note">ペンネームとリンクは作品ページに表示されます。メールアドレスは表示しません。公開中の作品には、運営がリンク先を確かめてから反映します。</p>
       ${first ? `<label class="check"><input type="checkbox" name="agree" required><span><a href="/terms.html" target="_blank">利用規約</a>と<a href="/privacy.html" target="_blank">プライバシーポリシー</a>を読み、同意します(${esc(R.termsVersion)}版)</span></label>` : ""}
       <div class="row"><button class="main">${first ? "登録する" : "保存する"}</button></div>
       <p class="msg" id="m"></p>
     </form></section>`;
+  // 応援リンクを新しく書いたとき・変えたときだけ、確認のチェックを出す
+  const sup = $("#f").support, showOk = () => { const v = sup.value.trim(); $("#sok").hidden = !v || v === (a.links.support || ""); };
+  sup.oninput = showOk;
+  showOk();
   $("#f").onsubmit = async e => {
     e.preventDefault();
     const f = e.target, b = f.querySelector("button");
     b.disabled = true;
     try {
       const r = await send("/api/studio/register", "POST", {
-        pen_name: f.pen_name.value, links: { x: f.x.value, pixiv: f.pixiv.value, site: f.site.value }, agree: first ? f.agree.checked : undefined,
+        pen_name: f.pen_name.value, links: { x: f.x.value, pixiv: f.pixiv.value, site: f.site.value, support: f.support.value }, agree: first ? f.agree.checked : undefined, support_ok: f.support_ok.checked,
       });
       ME.author = r.author;
       if (location.hash === "#/") route(); else location.hash = "#/"; // # が変われば hashchange で表示し直す

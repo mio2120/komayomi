@@ -2,7 +2,7 @@
 // このファイルには onRequest などの書き出しがないので、URL(ルート)にはならない。
 
 // 規約の版。規約を改訂したら、この日付も変える(同意の記録 consents に残る)
-export const TERMS_VERSION = "2026-12-30";
+export const TERMS_VERSION = "2026-12-31";
 
 // 作者登録のときに同意してもらう文面
 export const REGISTER_STATEMENT =
@@ -22,6 +22,9 @@ export const SUBMIT_STATEMENT = [
   "全年齢向けの内容です(性的・暴力的な表現が過度でない)。",
   "コマ読みでの掲載(試し読み・表紙の表示・共有画像を含む)を許可します。著作権は自分のままで、いつでも取り下げを申し出られることを理解しています。",
 ].join("\n");
+
+// 応援リンクを登録するときに確かめてもらう文面(画面にも同じものを表示する)
+export const SUPPORT_STATEMENT = "応援リンクのページは自分のもので、全年齢向けの内容です。支払いや返金は、リンク先のサービスの決まりに従って行われ、コマ読みは関わらないことを理解しています。18歳未満の場合は、保護者の同意を得ています。";
 
 export const GENRES = ["SF", "ファンタジー", "学園", "恋愛", "コメディ", "日常", "ミステリー", "アクション", "ホラー", "その他"];
 
@@ -69,6 +72,21 @@ export function textField(v, { label, max, required = false, multiline = false }
 
 // 作品ページに出してよいリンク。tools/scripts/cli.js の normalizeLinks と同じ決まり
 // (x はアカウント名でもURLでもよい。pixiv・site は http(s) のURLだけ)。決まりに合わないものは error を返す
+// 応援リンクに使えるサービス。成人向けや詐欺のページに誘導されないよう、決めたものだけにする。
+// 同じ一覧が tools/scripts/cli.js にもある(片方を変えたら、もう片方も変える)
+export const SUPPORT_SERVICES = { "fanbox.cc": "pixivFANBOX", "ofuse.me": "OFUSE", "ko-fi.com": "Ko-fi", "booth.pm": "BOOTH", "buymeacoffee.com": "Buy Me a Coffee" };
+// 応援リンクの URL を検査する。使えれば { url, name }、使えなければ null
+// (https だけ。よく似た別のドメインや、サービスのトップページは断る)
+export function supportLink(s) {
+  let u;
+  try { u = new URL(String(s).trim()); } catch { return null; }
+  const host = u.hostname.replace(/^www\./, "");
+  const base = Object.keys(SUPPORT_SERVICES).find(d => host === d || host.endsWith("." + d));
+  if (!base || u.protocol !== "https:" || u.username || u.password || u.port || u.href.length > 200) return null;
+  if (host === base && u.pathname === "/") return null;
+  return { url: u.href, name: SUPPORT_SERVICES[base] };
+}
+
 export function linksField(links) {
   const out = {};
   if (links === undefined || links === null) return { value: out };
@@ -85,6 +103,12 @@ export function linksField(links) {
     if (!v) continue;
     if (!isUrl(v)) return { error: `${label}は http:// か https:// から始まる URL を入力してください` };
     out[k] = v;
+  }
+  const support = typeof links.support === "string" ? links.support.trim() : "";
+  if (support) {
+    const s = supportLink(support);
+    if (!s) return { error: `応援リンクは、${Object.values(SUPPORT_SERVICES).join("・")} の自分のページの URL(https:// から始まるもの)を入力してください` };
+    out.support = s.url;
   }
   return { value: out };
 }

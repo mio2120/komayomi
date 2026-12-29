@@ -106,6 +106,7 @@ async function loadAuthor(env, email, pathname) {
 // 手元のツール(tools/scripts/cli.js)がサービストークンで使える API。これ以外は人のログインが必要
 const TOOL_ROUTES = [
   ["GET", /^\/api\/admin\/approved$/],
+  ["GET", /^\/api\/admin\/links$/],
   ["GET", /^\/api\/admin\/pages\/\d+\/image$/],
   ["POST", /^\/api\/admin\/episodes\/\d+\/published$/],
   ["POST", /^\/api\/admin\/works\/\d+\/withdrawn$/],
