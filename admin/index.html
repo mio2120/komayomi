@@ -44,7 +44,9 @@ button.sub{background:var(--surface);color:var(--ink);border-color:var(--line);f
   <div>招待した作者<b id="c-authors">-</b></div>
   <div>審査待ちの話<b id="c-queue">-</b></div>
   <div>公開中の作品<b id="c-published">-</b></div>
+  <div>確認待ちのコメント<b id="c-comments">-</b></div>
 </div>
+<p><a href="/admin/comments.html">コメントの確認と、読者の停止 →</a></p>
 </section>
 
 <section>
@@ -98,6 +100,7 @@ const sum = o => Object.values(o || {}).reduce((a, b) => a + b, 0);
     $("#c-authors").textContent = sum(body.counts.authors);
     $("#c-queue").textContent = body.queue.length;
     $("#c-published").textContent = body.counts.works.published || 0;
+    $("#c-comments").textContent = body.counts.comments ?? "-";
     $("#queue").innerHTML = body.queue.length
       ? `<table><tr><th>投稿日時</th><th>作者</th><th>作品・話</th><th>ページ</th></tr>${body.queue.map(q =>
           `<tr><td>${esc(jst(q.submitted_at))}</td><td>${esc(q.pen_name)}</td><td><a href="/admin/review.html?ep=${q.episode_id}">${esc(q.work_title)}<br>第${q.ep_no}話 ${esc(q.episode_title)}</a></td><td>${q.page_count}</td></tr>`).join("")}</table>`

@@ -12,8 +12,13 @@ export async function onRequestGet({ env, data }) {
                       FROM episodes e JOIN works w ON w.id = e.work_id
                       WHERE w.author_id = ? ORDER BY e.work_id, e.ep_no`).bind(data.author.id),
     ]);
+    // コメント欄を閉じた作品。コメントの表をまだ作っていないときは null(画面に設定を出さない)
+    const closed = await env.DB.prepare(
+      "SELECT w.id FROM works w JOIN work_stats s ON s.slug = w.slug WHERE w.author_id = ? AND s.comments_closed = 1",
+    ).bind(data.author.id).all().then(x => new Set(x.results.map(y => y.id)), () => null);
     const list = works.results.map(w => ({
       ...w,
+      comments_closed: closed && closed.has(w.id),
       ai_used: !!w.ai_used,
       preview_pages: JSON.parse(w.preview_pages || "[1,2,3]"),
       episodes: eps.results.filter(e => e.work_id === w.id),

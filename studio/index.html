@@ -207,9 +207,18 @@ async function viewWork(v, id) {
     ${w.status !== "withdrawn" ? `<form id="fe"><label>新しい話のタイトル</label><input type="text" name="title" maxlength="${R.limits.title}" placeholder="例:はじまりの手紙" required>
       <div class="row"><button class="main">話を追加</button></div><p class="msg" id="me2"></p></form>` : ""}
     </section>
+    ${w.status === "published" && w.comments_closed !== null ? `<section><h2>コメント欄</h2>
+      <p>${w.comments_closed ? "閉じています。読者はコメントを読むことも書くこともできません。" : "開いています。読者のコメントは、話の最後に表示されます。"}</p>
+      <p class="note">閉じても、これまでのコメントは消えません。開くと、また表示されます。</p>
+      <div class="row"><button id="cmt">${w.comments_closed ? "コメント欄を開く" : "コメント欄を閉じる"}</button></div><p class="msg" id="mc"></p></section>` : ""}
     ${w.status === "draft" && !w.submitted_at ? `<section><h2>作品を削除する</h2>
       <p class="note">作品の情報と、すべての話・画像を消します。元に戻せません。一度でも審査に出した作品は削除できません。</p>
       <div class="row"><button class="del" id="delw">この作品を削除</button></div><p class="msg" id="md"></p></section>` : ""}`;
+  if ($("#cmt")) $("#cmt").onclick = async e => {
+    e.target.disabled = true;
+    try { await send(`/api/studio/works/${id}/comments`, "POST", { closed: !w.comments_closed }); await viewWork(v, id); }
+    catch (err) { msg($("#mc"), err.message); e.target.disabled = false; }
+  };
   if ($("#delw")) $("#delw").onclick = async e => {
     if (!confirm(`作品「${w.title}」を、${w.episodes.length}話分の画像ごと削除します。元に戻せません。よろしいですか?`)) return;
     const b = e.target; b.disabled = true;

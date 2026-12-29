@@ -43,11 +43,11 @@ export async function loadSession(request, env) {
   if (!token || !env.DB) return null;
   const hash = await sha256(token);
   const r = await env.DB.prepare(
-    `SELECT s.google_sub, r.id, r.name, r.status FROM sessions s LEFT JOIN readers r ON r.id = s.reader_id
+    `SELECT s.google_sub, r.id, r.name, r.status, r.terms_version FROM sessions s LEFT JOIN readers r ON r.id = s.reader_id
      WHERE s.token_hash = ? AND s.expires_at > datetime('now')`,
   ).bind(hash).first();
   if (!r) return null;
-  return { hash, sub: r.google_sub, reader: r.id ? { id: r.id, name: r.name, status: r.status } : null };
+  return { hash, sub: r.google_sub, reader: r.id ? { id: r.id, name: r.name, status: r.status, terms_version: r.terms_version } : null };
 }
 
 // 表示名の検査。運営になりすませる名前は使えない
@@ -60,14 +60,36 @@ export function readerName(v) {
 
 export const slugParam = s => (/^[a-z0-9][a-z0-9_-]{0,63}$/i.test(String(s)) ? String(s) : null);
 
-// 公開中の作品の slug(サイトの data/works.json から読む。5分間覚えておく)。
-// 存在しない作品へのいいねで、データベースに無関係な行を増やされるのを防ぐ
-let published = { at: 0, slugs: new Set() };
-export async function isPublished(env, origin, slug) {
+// 公開中の作品の slug と話の番号(サイトの data/works.json から読む。5分間覚えておく)。
+// 存在しない作品へのいいねやコメントで、データベースに無関係な行を増やされるのを防ぐ。ep を渡すと、その話があるかも見る
+let published = { at: 0, works: new Map() };
+export async function isPublished(env, origin, slug, ep) {
   if (Date.now() - published.at > 300e3) {
     const res = await env.ASSETS.fetch(new Request(`${origin}/data/works.json`));
     if (!res.ok) throw new Error(`works.json ${res.status}`);
-    published = { at: Date.now(), slugs: new Set(((await res.json()).works || []).map(w => w.slug)) };
+    published = { at: Date.now(), works: new Map(((await res.json()).works || []).map(w => [w.slug, new Set(w.episodes.map(e => e.no))])) };
   }
-  return published.slugs.has(slug);
+  const eps = published.works.get(slug);
+  return !!eps && (ep === undefined || eps.has(ep));
+}
+
+// ===== コメント(S2) =====
+export const COMMENT_MAX = 300;
+export const COMMENT_WAIT = 60;     // 続けて投稿できるまでの秒数
+export const COMMENT_PER_DAY = 30;  // 24時間に投稿できる数
+export const COMMENT_PAGE = 20;     // 一度に読み込む数
+export const REPORT_LIMIT = 3;      // この人数が通報したら自動で隠し、運営の確認待ちに戻す
+export const REPORT_REASONS = ["いやがらせ・攻撃的な内容", "性的・暴力的な内容", "個人情報", "宣伝・迷惑な投稿", "ネタバレ・その他"];
+
+// 最初は運営が確認してから表示する。Pages の環境変数 COMMENTS_AUTO_SHOW を 1 にすると、すぐに表示する
+export const commentsAutoShow = env => env.COMMENTS_AUTO_SHOW === "1";
+
+export function commentBody(v) {
+  const t = textField(v, { label: "コメント", max: COMMENT_MAX, required: true, multiline: true });
+  if (t.error) return t;
+  // 全角で書いたものも見つけられるよう、文字の種類をそろえてから調べる
+  if (/:\/\/|www\.|[a-z0-9-]{2,}\.(com|net|org|jp|io|dev|me|info|biz|xyz|site|shop|online|top|app|gg|ly|gle|cc|tv|link)(?![a-z0-9])/i.test(t.value.normalize("NFKC"))) {
+    return { error: "コメントに URL は書けません" };
+  }
+  return { value: t.value.replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n") };
 }

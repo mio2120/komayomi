@@ -28,10 +28,12 @@ export async function onRequestGet({ data, env }) {
         ORDER BY e.reviewed_at, e.id
         LIMIT 100`),
     ]);
+    // 確認待ちのコメントの数。コメントの表をまだ作っていないときは null
+    const comments = await env.DB.prepare("SELECT COUNT(*) AS n FROM comments WHERE status = 'pending'").first().then(r => r.n, () => null);
     const toCounts = rows => Object.fromEntries(rows.results.map(r => [r.status, r.n]));
     return Response.json({
       me: data.user.email,
-      counts: { authors: toCounts(authors), works: toCounts(works) },
+      counts: { authors: toCounts(authors), works: toCounts(works), comments },
       queue: queue.results,
       approved: approved.results,
       checkedAt: new Date().toISOString(),

@@ -69,7 +69,7 @@ const G = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M
 
 function viewLogin() {
   $("#v").innerHTML = `<section><h2>ログイン</h2>
-    <p>ログインすると、作品に「いいね」ができます。作品を読むだけなら、ログインは必要ありません。</p>
+    <p>ログインすると、作品に「いいね」をしたり、コメントを書いたりできます。作品を読むだけなら、ログインは必要ありません。</p>
     <div class="row"><a class="btn google" href="/api/auth/google/start?to=${encodeURIComponent(to || "/account/")}">${G}Google でログイン</a></div>
     <p class="note">Google から受け取るのは、あなたを見分けるための番号だけです。メールアドレスや Google に登録した名前は受け取りません。</p></section>`;
 }
@@ -99,7 +99,7 @@ function viewAccount(reader, rules) {
     <div class="row"><button class="main">保存する</button></div><p class="msg" id="m"></p></form></section>
     <section><h2>ログアウト</h2><div class="row"><button id="out">この端末からログアウト</button></div></section>
     <section><h2>退会</h2>
-    <p>アカウントの情報と、これまでの「いいね」をすべて消します。元に戻せません。端末の中のお気に入りと読んだ位置は残ります。</p>
+    <p>アカウントの情報と、これまでの「いいね」・コメントをすべて消します。元に戻せません。端末の中のお気に入りと読んだ位置は残ります。</p>
     <div class="row"><button class="del" id="del">退会する</button></div><p class="msg" id="md"></p></section>`;
   $("#f").onsubmit = async e => {
     e.preventDefault();
@@ -108,10 +108,24 @@ function viewAccount(reader, rules) {
   };
   $("#out").onclick = logout;
   $("#del").onclick = async e => {
-    if (!confirm("退会します。アカウントの情報といいねはすべて消え、元に戻せません。よろしいですか?")) return;
+    if (!confirm("退会します。アカウントの情報・いいね・コメントはすべて消え、元に戻せません。よろしいですか?")) return;
     e.target.disabled = true;
     try { await api("/api/reader/me", "DELETE", { confirm: true }); history.replaceState(null, "", "/account/"); viewLogin(); msg($("#err"), "退会しました。ご利用ありがとうございました。", true); }
     catch (err) { msg($("#md"), err.message); e.target.disabled = false; }
+  };
+}
+
+// 規約が改定されたとき。同意し直すまでは、コメントを書けない(いいねと閲覧はできる)
+function viewReagree(rules) {
+  $("#v").insertAdjacentHTML("afterbegin", `<section><h2>利用規約が新しくなりました</h2><form id="fa">
+    <p>コメントを書くには、新しい版への同意が必要です。作品を読むことと「いいね」は、このままでもできます。</p>
+    <label class="check"><input type="checkbox" id="agree"><span><a href="/terms.html" target="_blank">利用規約</a>(${esc(rules.termsVersion)}版)と<a href="/privacy.html" target="_blank">プライバシーポリシー</a>に同意します</span></label>
+    <div class="row"><button class="main">同意する</button></div><p class="msg" id="ma"></p></form></section>`);
+  $("#fa").onsubmit = async e => {
+    e.preventDefault();
+    if (!$("#agree").checked) return msg($("#ma"), "同意する場合は、チェックを入れてください。");
+    try { await api("/api/reader/agree", "POST", { agree: true }); location.replace(to || "/account/"); }
+    catch (err) { msg($("#ma"), err.message); }
   };
 }
 
@@ -127,7 +141,10 @@ async function logout() {
     else if (!r.signed_in) viewLogin();
     else if (!r.reader) viewRegister(r.rules);
     else if (r.reader.status !== "active") { $("#v").innerHTML = `<section><div class="row"><button id="out">ログアウト</button></div></section>`; $("#out").onclick = logout; msg($("#err"), ERR.suspended); }
-    else viewAccount(r.reader, r.rules);
+    else {
+      viewAccount(r.reader, r.rules);
+      if (r.reader.terms_version !== r.rules.termsVersion) viewReagree(r.rules);
+    }
   } catch (err) { $("#v").innerHTML = ""; msg($("#err"), err.message); }
 })();
 </script>

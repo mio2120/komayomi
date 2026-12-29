@@ -2,7 +2,7 @@
 // このファイルには onRequest などの書き出しがないので、URL(ルート)にはならない。
 
 // 規約の版。規約を改訂したら、この日付も変える(同意の記録 consents に残る)
-export const TERMS_VERSION = "2026-12-29";
+export const TERMS_VERSION = "2026-12-30";
 
 // 作者登録のときに同意してもらう文面
 export const REGISTER_STATEMENT =

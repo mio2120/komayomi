@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>コメントの確認 | コマ読み 運営</title>
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="stylesheet" href="/legal.css">
+<style>
+.c{border-bottom:1px solid var(--line);padding:10px 0;font-size:14px}
+.c:last-child{border-bottom:0}
+.c .b{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0;font-size:15px}
+.rep{color:#c0392b;font-size:13px}
+.badge{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;border:1px solid var(--line)}
+.badge.hidden{background:var(--bg);color:var(--sub)}
+.badge.visible{background:#dff5e3;color:#1a6b2c;border-color:#a7dcb2}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px}
+button{font:inherit;font-size:13px;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+button.ok{background:#1a7f37;border-color:#1a7f37;color:#fff}
+button.del{color:#d33;border-color:#d33}
+button:disabled{opacity:.5;cursor:default}
+.empty{color:var(--sub);padding:12px 0}
+.msg{font-size:14px;margin:10px 0}
+.msg:empty{display:none}
+.msg.err{color:#d33}
+.msg.ok{color:#1a7f37}
+</style>
+</head>
+<body>
+<!-- 段階3 S2:コメントの確認(/admin/comments.html)。運営ページと同じく Access の「運営ページ」で守られる -->
+<div class="wrap">
+<header><a href="/admin/">← 運営ページ</a></header>
+<h1>コメントの確認</h1>
+<p class="date" id="mode">読み込み中…</p>
+<p class="msg" id="m" role="status"></p>
+<section><h2>確認待ち <span id="n-pending"></span></h2><p class="note">新しいコメントと、3人から通報されて自動で隠れたコメントです。</p><div id="pending"></div></section>
+<section><h2>通報あり(表示中) <span id="n-reported"></span></h2><p class="note">「残す」を押すと、これまでの通報を確認済みにします。</p><div id="reported"></div></section>
+<section><h2>停止中の読者 <span id="n-suspended"></span></h2><p class="note">停止中は、いいね・コメント・通報ができず、書いたコメントはすべて表示されません。</p><div id="suspended"></div></section>
+<section><h2>最近のコメント</h2><p class="note">確認が済んだものを、新しい順に50件まで表示します。</p><div id="recent"></div></section>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const jst = s => (s ? new Date(String(s).replace(" ", "T") + "Z").toLocaleString("ja-JP") : "");
+const say = (text, ok) => { $("#m").className = "msg " + (ok ? "ok" : "err"); $("#m").textContent = text; };
+
+async function api(path, body) {
+  let res;
+  try { res = await fetch(path, { credentials: "same-origin", ...(body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}) }); }
+  catch { throw new Error("通信できませんでした。ログインが切れた可能性があります。ページを再読み込みしてください。"); }
+  const b = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`${b.error || "失敗しました"}(${res.status}${b.reason ? " / " + b.reason : ""})`);
+  return b;
+}
+
+const btn = (act, label, cls = "") => `<button class="${cls}" data-act="${act}">${label}</button>`;
+// buttons: そのコメントに出す操作。読者の停止は、すでに停止中なら出さない
+const card = (c, buttons) => `<div class="c" data-id="${c.id}" data-reader="${c.reader_id}" data-name="${esc(c.name)}">
+  <span class="note">${esc(c.name)}${c.reader_status === "suspended" ? "(停止中)" : ""}・${esc(jst(c.created_at))}・<a href="/?w=${encodeURIComponent(c.slug)}&ep=${c.ep_no}" target="_blank">${esc(c.slug)} 第${c.ep_no}話</a></span>
+  <div class="b">${esc(c.body)}</div>
+  ${c.reports ? `<div class="rep">通報 ${c.reports}件:${esc(c.reasons)}</div>` : ""}
+  <div class="row">${buttons}${btn("delete", "削除", "del")}${c.reader_status === "suspended" ? "" : btn("suspend", "この読者を停止", "del")}</div></div>`;
+const fill = (id, list, html, empty) => {
+  $("#" + id).innerHTML = list.length ? list.map(html).join("") : `<p class="empty">${empty}</p>`;
+  const n = $("#n-" + id); if (n) n.textContent = `(${list.length}${list.length === 100 ? "件以上" : "件"})`;
+};
+
+async function load() {
+  try {
+    const d = await api("/api/admin/comments");
+    $("#mode").textContent = d.autoShow ? "今の設定:コメントは、すぐに表示されます。" : "今の設定:コメントは、ここで「表示する」を押すまで読者には見えません。";
+    fill("pending", d.pending, c => card(c, btn("show", "表示する", "ok") + btn("hide", "非表示にする")), "確認待ちはありません。");
+    fill("reported", d.reported, c => card(c, btn("show", "残す", "ok") + btn("hide", "非表示にする")), "通報はありません。");
+    fill("suspended", d.suspended, r => `<div class="c" data-reader="${r.reader_id}" data-name="${esc(r.name)}">${esc(r.name)}${r.suspend_note ? `<br><span class="note">理由:${esc(r.suspend_note)}</span>` : ""}<div class="row">${btn("resume", "停止を解除")}</div></div>`, "停止中の読者はいません。");
+    fill("recent", d.recent, c => card(c, `<span class="badge ${esc(c.status)}">${c.status === "visible" ? "表示中" : "非表示"}</span>` + (c.status === "visible" ? btn("hide", "非表示にする") : btn("show", "表示する"))), "まだありません。");
+  } catch (e) { $("#mode").textContent = ""; say(e.message); }
+}
+
+const DONE = { show: "表示しました。", hide: "非表示にしました。", delete: "削除しました。", suspend: "読者を停止しました。", resume: "停止を解除しました。" };
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-act]");
+  if (!b) return;
+  const { id, reader, name } = b.closest(".c").dataset, act = b.dataset.act;
+  let note = "";
+  if (act === "delete" && !confirm("このコメントを削除します。元に戻せません。よろしいですか?\n(残したまま見えなくするには「非表示にする」を使ってください)")) return;
+  if (act === "suspend") {
+    note = prompt(`「${name}」さんを停止します。いいね・コメント・通報ができなくなり、書いたコメントもすべて表示されなくなります。\n停止の理由(任意。本人には見えません)`, "");
+    if (note === null) return;
+  }
+  if (act === "resume" && !confirm(`「${name}」さんの停止を解除します。書いたコメントも、また表示されます。よろしいですか?`)) return;
+  b.disabled = true;
+  try {
+    if (act === "suspend" || act === "resume") await api(`/api/admin/readers/${reader}/status`, { action: act, note });
+    else await api(`/api/admin/comments/${id}`, { action: act });
+    say(DONE[act], true);
+    await load();
+  } catch (err) { say(err.message); b.disabled = false; }
+});
+load();
+</script>
+</body>
+</html>

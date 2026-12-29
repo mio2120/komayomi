@@ -59,6 +59,20 @@ h1,h2,.title{font-family:"Dela Gothic One","Noto Sans JP",sans-serif;font-weight
 .likebtn[aria-pressed="true"]{border-color:#e0245e}
 .end .lk{margin-bottom:24px}
 .end .lk[hidden]{display:none}
+.cm{max-width:560px;margin:32px auto 0;text-align:left}
+.cm[hidden]{display:none}
+.cm h3{font-size:15px;margin-bottom:10px}
+.cm .c{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;font-size:14px}
+.cm .c div{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0}
+.cm .c small,.cm .cmn{font-size:12px;color:var(--sub)}
+.cm textarea{width:100%;min-height:84px;font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
+.cm button,.cm select{font:inherit;font-size:13px;padding:8px 14px;border-radius:99px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+.cm button.main{background:var(--acc);color:var(--accfg);border-color:var(--acc);font-weight:700}
+.cm button.txt{border:0;background:none;color:var(--sub);padding:4px 0;margin-right:14px;font-size:12px;text-decoration:underline}
+.cm button:disabled{opacity:.5}
+.cm .row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:6px 0 16px}
+.cm .rep{margin-top:8px;display:flex;gap:8px;flex-wrap:wrap}
+.end .cm p{margin-bottom:8px}
 /* 一覧の下の規約リンク */
 .legal{display:flex;justify-content:center;flex-wrap:wrap;gap:4px 16px;padding:8px 16px 20px;font-size:12px}
 .legal a{color:var(--sub)}
@@ -381,7 +395,7 @@ function openReader(id,ep=0,page=0,fromHistory=false){
     for(let p=0;p<8;p++)h+=`<div class="pg">${art(w,p%5+1)}</div>`;
     end=`<p>第1話はここまで。次のおすすめ:</p><button class="btn" data-next="${next.id}">${esc(next.title)}を読む</button>`;
   }
-  $("#rbody").innerHTML=h+`<div class="end"><div class="lk" hidden><button class="likebtn" data-like aria-pressed="false"></button></div>${end}</div>`;$("#rbody").scrollTop=0;
+  $("#rbody").innerHTML=h+`<div class="end"><div class="lk" hidden><button class="likebtn" data-like aria-pressed="false"></button></div>${end}<section class="cm" hidden></section></div>`;$("#rbody").scrollTop=0;
   // 下部のバー: いま開いている作品と話を覚えておき、前後の話があるかでボタンを押せる/押せないにする
   // (ダミー作品は第1話しかないので、どちらも押せない)
   const count=REAL?w.episodes.length:1;
@@ -487,13 +501,13 @@ $("#rfav").onclick=()=>{toggleFav(WORKS[reading.id]);updateFavBtn()};
 const likes=new Map(); // slug → {likes,liked,signed_in}
 async function loadLike(){
   const slug=REAL&&WORKS[reading.id].slug;
-  showLike();
+  showLike();showCommentBox();
   if(!slug||likes.has(slug))return;
   try{
     const res=await fetch(`/api/reader/works/${encodeURIComponent(slug)}`,{credentials:"same-origin"});
     if(!res.ok||!(res.headers.get("content-type")||"").includes("json"))return;
     const r=await res.json();
-    if(r.ready){likes.set(slug,r);showLike()}
+    if(r.ready){likes.set(slug,r);showLike();showCommentBox()}
   }catch(e){/* 通信できないときは出さないまま */}
 }
 // いま開いている作品のいいねを、2か所のボタンに表示する
@@ -508,13 +522,18 @@ function showLike(){
     b.setAttribute("aria-label",`いいね ${r.likes}件`);
   });
 }
+// ログインの画面へ。back=1 を付けておくと、戻ったときに読んでいたページから開く
+function goLogin(){
+  const w=WORKS[reading.id];
+  saveProgress(currentPage());
+  const t=$("#cm-t");if(t&&t.value)try{sessionStorage.setItem("cm",t.value)}catch(e){} // 書きかけのコメントは、戻ってきたときに入れ直す
+  location.href="/account/?to="+encodeURIComponent(`/?w=${w.slug}&ep=${w.episodes[reading.ep].no}&back=1`);
+}
 let liking=false;
 async function toggleLike(){
   const w=WORKS[reading.id],r=likes.get(w.slug);
   if(!r||liking)return;
-  // back=1 を付けておくと、ログインから戻ったときに読んでいたページから開く
-  const login=()=>{saveProgress(currentPage());location.href="/account/?to="+encodeURIComponent(`/?w=${w.slug}&ep=${w.episodes[reading.ep].no}&back=1`)};
-  const ask=()=>showToast("いいねをするには、ログインが必要です。",{label:"ログイン",run:login});
+  const ask=()=>showToast("いいねをするには、ログインが必要です。",{label:"ログイン",run:goLogin});
   if(!r.signed_in)return ask();
   liking=true;
   try{
@@ -527,6 +546,78 @@ async function toggleLike(){
   finally{liking=false}
 }
 $("#reader").addEventListener("click",e=>{if(e.target.closest("[data-like]"))toggleLike()});
+
+// ===== コメント(段階3) =====
+// 話の最後に出す。無料枠を節約するため、「コメントを見る」を押すまで API は呼ばない。
+// コメントの表をまだ作っていないとき(comments が null)は、欄ごと出さない
+let cm=null; // いま開いているコメント欄 {url,list,next,rules,signed_in,box}
+const cmTime=s=>new Date(s.replace(" ","T")+"Z").toLocaleString("ja-JP",{year:"numeric",month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});
+const CM_STATE={pending:"運営の確認待ち(ほかの人にはまだ見えません)",hidden:"運営が非表示にしました(ほかの人には見えません)"};
+function showCommentBox(){
+  const box=$("#rbody .cm"),w=WORKS[reading.id],r=REAL?likes.get(w.slug):null;
+  if(!box)return;
+  cm=null;
+  box.hidden=!r||!r.comments;
+  if(box.hidden)return;
+  box.innerHTML="<h3>コメント</h3>"+(r.comments==="closed"?'<p>この作品のコメント欄は閉じられています。</p>':'<button data-cm="open">コメントを見る</button>');
+}
+async function cmApi(url,method="GET",body){
+  let res;
+  try{res=await fetch(url,{method,credentials:"same-origin",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined})}
+  catch(e){throw new Error("通信できませんでした。")}
+  const b=await res.json().catch(()=>({}));
+  if(!res.ok)throw Object.assign(new Error(b.error||"処理できませんでした。"),{reason:b.reason});
+  return b;
+}
+async function openComments(){
+  const w=WORKS[reading.id],box=$("#rbody .cm"),url=`/api/reader/works/${encodeURIComponent(w.slug)}/episodes/${w.episodes[reading.ep].no}/comments`;
+  const r=await cmApi(url);
+  if(!box.isConnected)return; // 読み込んでいる間に別の話へ移った
+  if(r.closed){likes.get(w.slug).comments="closed";showCommentBox();return}
+  cm={url,box,list:r.comments,next:r.next,rules:r.rules,signed_in:r.signed_in};
+  box.innerHTML=`<h3>コメント</h3>${cm.signed_in
+    ?`<textarea id="cm-t" maxlength="${r.rules.max}" aria-label="コメント" placeholder="感想を書く(${r.rules.max}文字まで)"></textarea><div class="row"><span class="cmn">${r.rules.autoShow?"":"運営が確認してから表示します。"}URL は書けません。</span><button class="main" data-cm="post">送る</button></div>`
+    :'<div class="row"><span class="cmn">コメントを書くには、ログインが必要です。</span><button data-cm="login">ログイン</button></div>'}<div id="cm-l"></div>`;
+  const t=box.querySelector("#cm-t");
+  if(t)try{t.value=sessionStorage.getItem("cm")||"";sessionStorage.removeItem("cm")}catch(e){}
+  drawComments();
+}
+function drawComments(){
+  cm.box.querySelector("#cm-l").innerHTML=(cm.list.length?cm.list.map(c=>`<div class="c" data-id="${c.id}"><small>${esc(c.name)}${c.mine?"(自分)":""}・${cmTime(c.at)}</small><div>${esc(c.body)}</div>${c.mine
+    ?`${CM_STATE[c.status]?`<small>${CM_STATE[c.status]}</small><br>`:""}<button class="txt" data-cm="del">削除</button>`
+    :c.reported?"<small>通報しました</small>":'<button class="txt" data-cm="rep">通報</button>'}</div>`).join(""):"<p>まだコメントはありません。</p>")
+    +(cm.next?'<button data-cm="more">もっと見る</button>':"");
+}
+async function commentAction(b){
+  const act=b.dataset.cm,row=b.closest(".c"),id=row&&+row.dataset.id,at=cm;
+  if(act==="login")return goLogin();
+  if(act==="rep"){
+    if(!cm.signed_in)return showToast("通報するには、ログインが必要です。",{label:"ログイン",run:goLogin});
+    b.outerHTML=`<div class="rep"><select aria-label="通報の理由"><option value="">理由を選んでください</option>${cm.rules.reasons.map(x=>`<option>${esc(x)}</option>`).join("")}</select><button data-cm="send">通報する</button></div>`;
+    return;
+  }
+  if(act==="del"&&!confirm("このコメントを削除します。元に戻せません。よろしいですか?"))return;
+  b.disabled=true;
+  try{
+    if(act==="open")return await openComments();
+    if(act==="more"){const r=await cmApi(at.url+"?before="+at.next);at.list.push(...r.comments);at.next=r.next}
+    if(act==="post"){
+      const t=at.box.querySelector("#cm-t"),r=await cmApi(at.url,"POST",{body:t.value});
+      t.value="";at.list.unshift(r.comment);
+      showToast(r.comment.status==="pending"?"コメントを受け付けました。運営が確認してから表示します。":"コメントを投稿しました。");
+    }
+    if(act==="del"){await cmApi("/api/reader/comments/"+id,"DELETE");at.list=at.list.filter(c=>c.id!==id);showToast("コメントを削除しました。")}
+    if(act==="send"){
+      await cmApi(`/api/reader/comments/${id}/report`,"POST",{reason:row.querySelector("select").value});
+      at.list.find(c=>c.id===id).reported=true;showToast("通報しました。運営が確認します。");
+    }
+    if(cm===at)drawComments();
+  }catch(e){
+    if(e.reason==="terms_outdated"||e.reason==="not_signed_in"||e.reason==="not_registered")showToast(e.message,{label:e.reason==="terms_outdated"?"確認する":"ログイン",run:goLogin});
+    else showToast(e.message);
+  }finally{b.disabled=false}
+}
+$("#reader").addEventListener("click",e=>{const b=e.target.closest("[data-cm]");if(b)commentAction(b)});
 // 共有: 作品ページ(/w/作品/)のURLを共有する。作品ページには X などのカード用の情報(表紙と作品名)が入っている。
 // スマホは端末の共有メニュー、使えないブラウザではリンクをコピーする
 $("#rshare").onclick=async()=>{
