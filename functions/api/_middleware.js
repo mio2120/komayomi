@@ -1,9 +1,11 @@
-// API(/api/*)全体の入口。すべてのリクエストで、Cloudflare Access のログイン情報を確かめる。
+// API(/api/*)全体の入口。作者・運営の API では Cloudflare Access のログイン情報を、
+// 読者の API では自前のログイン(Google+Cookie)を確かめる。
 //
 // 場所ごとに Access のアプリ(=宛先 AUD)を分けている:
 //   /api/studio/* … 作者向け。Access アプリ「作者ページ」の AUD(ACCESS_AUD)
 //   /api/admin/*  … 運営向け。Access アプリ「運営ページ」の AUD(ACCESS_AUD_ADMIN)。
 //                   さらに ADMIN_EMAILS に載っているメールアドレスだけを通す(Access の設定と二重に確かめる)
+//   /api/reader/*・/api/auth/* … 読者向け(段階3)。Access は通らない。下の readerArea で確かめる
 //   それ以外の /api/* … 404
 //
 // Access でログインした人のリクエストには、Access が署名した情報(JWT)が Cf-Access-Jwt-Assertion ヘッダーで付く。
@@ -18,6 +20,8 @@
 //   TOOLS_CLIENT_ID    … 手元のツール用のサービストークンの Client ID(M4。Access アプリ「運営ページ」の Service Auth ルールに入れたもの)
 //
 // 作者の API(/api/studio/*)では、ログインしたメールアドレスを D1 の authors で探し、context.data.author に入れる
+
+import { loadSession } from "../_lib/reader.js";
 
 const AREAS = [
   { prefix: "/api/studio/", audVar: "ACCESS_AUD", admin: false },
@@ -110,9 +114,36 @@ const clientId = s => String(s || "").trim().replace(/\.access$/, "");
 
 const adminList = env => String(env.ADMIN_EMAILS || "").split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
 
+// 読者の API(段階3)。読み取りは誰でもできる。書き込みは、自サイトの画面から送られた、ログイン中の人だけ
+//   ログインのみ(未登録)… register だけ
+//   active … すべて
+//   suspended(停止中)… 書き込み不可
+async function readerArea(context, url) {
+  const { request, env } = context;
+  const write = !["GET", "HEAD"].includes(request.method);
+  if (write && request.headers.get("Origin") !== url.origin) {
+    return json({ error: "このサイトの画面から操作してください", reason: "bad_origin" }, 403);
+  }
+  if (url.pathname.startsWith("/api/auth/")) return finish(context);
+  try {
+    context.data.session = await loadSession(request, env);
+  } catch (e) {
+    console.error("session", String(e && e.message));
+    return json({ error: "ログインの状態を確かめられませんでした", reason: "db_error" }, 500);
+  }
+  if (write) {
+    const s = context.data.session;
+    if (!s) return json({ error: "ログインしてください", reason: "not_signed_in" }, 401);
+    if (!s.reader && url.pathname !== "/api/reader/register") return json({ error: "先に表示名を登録してください", reason: "not_registered" }, 403);
+    if (s.reader && s.reader.status !== "active") return json({ error: "このアカウントは停止中です", reason: "suspended" }, 403);
+  }
+  return finish(context);
+}
+
 export async function onRequest(context) {
   const { request, env } = context;
   const url = new URL(request.url);
+  if (url.pathname.startsWith("/api/reader/") || url.pathname.startsWith("/api/auth/")) return readerArea(context, url);
   const area = AREAS.find(a => url.pathname.startsWith(a.prefix));
   if (!area) return json({ error: "見つかりません" }, 404);
 

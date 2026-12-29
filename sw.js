@@ -59,9 +59,9 @@ self.addEventListener("fetch", e => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
 
-  // 投稿・管理の画面と API(段階2)は端末に覚えさせない。
+  // 投稿・管理の画面と API(段階2)、読者のアカウントのページ(段階3)は端末に覚えさせない。
   // ログイン状態や審査中の画像が残らないよう、Service Worker を通さずそのままネットワークへ
-  if (/^\/(api|studio|admin)(\/|$)/.test(url.pathname)) return;
+  if (/^\/(api|studio|admin|account)(\/|$)/.test(url.pathname)) return;
 
   // ページ本体: ネットワーク優先、オフライン時はキャッシュ
   if (req.mode === "navigate") {

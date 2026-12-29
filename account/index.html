@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>アカウント | コマ読み</title>
+<meta name="theme-color" content="#2f5bff">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="stylesheet" href="/legal.css">
+<style>
+label{display:block;font-size:13px;color:var(--sub);margin:12px 0 4px}
+input[type=text]{width:100%;font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)}
+button,.btn{font:inherit;font-size:14px;padding:10px 16px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;gap:10px;align-items:center}
+button.main{background:var(--acc);border-color:var(--acc);color:#fff}
+button.del{color:#d33;border-color:#d33}
+button:disabled{opacity:.5;cursor:default}
+.google{background:#fff;color:#1f1f1f;border-color:#747775;font-weight:700}
+.google svg{width:18px;height:18px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.check{display:flex;gap:8px;align-items:flex-start;color:var(--ink);font-size:14px;margin:14px 0 0}
+.msg{font-size:13px;margin-top:8px}
+.msg:empty{display:none}
+.msg.err{color:#d33}
+.msg.ok{color:#1a7f37}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><a href="/" id="back">← コマ読みに戻る</a></header>
+<h1>アカウント</h1>
+<p class="msg err" id="err"></p>
+<div id="v"><p class="note">確認しています…</p></div>
+<footer><a href="/terms.html">利用規約</a> / <a href="/privacy.html">プライバシーポリシー</a></footer>
+</div>
+<script>
+// 読者のアカウント(段階3)。状態によって、ログイン → 登録 → 設定 の画面を出し分ける
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const q = new URLSearchParams(location.search);
+// ログイン後に戻る場所。自サイトの中のパスだけを使う(サーバー側の safePath でも確かめている)
+const to = (() => {
+  try { const u = new URL(q.get("to") || "", location.origin); return q.get("to") && u.origin === location.origin && u.pathname !== "/account/" ? u.pathname + u.search : ""; }
+  catch { return ""; }
+})();
+const ERR = {
+  not_ready: "ログインは準備中です。",
+  expired: "ログインの途中で時間が切れたか、別の画面からの操作でした。もう一度お試しください。",
+  cancelled: "ログインを取りやめました。",
+  google: "Google でのログインを確認できませんでした。時間をおいてもう一度お試しください。",
+  suspended: "このアカウントは停止中です。お心当たりがない場合は、利用規約のページにあるお問い合わせ先へご連絡ください。",
+  db: "ログインの状態を保存できませんでした。時間をおいてもう一度お試しください。",
+};
+if (to) $("#back").href = to;
+$("#err").textContent = q.has("e") ? ERR[q.get("e")] || ERR.google : "";
+
+async function api(path, method = "GET", body) {
+  let res;
+  try {
+    res = await fetch(path, { method, credentials: "same-origin", headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+  } catch { throw new Error("通信できませんでした。"); }
+  const b = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(b.error || `処理できませんでした(${res.status})`);
+  return b;
+}
+const msg = (el, text, ok) => { el.className = "msg " + (ok ? "ok" : "err"); el.textContent = text; };
+
+const G = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+
+function viewLogin() {
+  $("#v").innerHTML = `<section><h2>ログイン</h2>
+    <p>ログインすると、作品に「いいね」ができます。作品を読むだけなら、ログインは必要ありません。</p>
+    <div class="row"><a class="btn google" href="/api/auth/google/start?to=${encodeURIComponent(to || "/account/")}">${G}Google でログイン</a></div>
+    <p class="note">Google から受け取るのは、あなたを見分けるための番号だけです。メールアドレスや Google に登録した名前は受け取りません。</p></section>`;
+}
+
+function viewRegister(rules) {
+  $("#v").innerHTML = `<section><h2>はじめての登録</h2><form id="f">
+    <label for="name">表示名(${rules.nameMax}文字まで。後から変えられます)</label>
+    <input type="text" id="name" maxlength="${rules.nameMax}" required autocomplete="nickname">
+    <p class="note">本名でなくてかまいません。ほかの人に見られてもよい名前にしてください。</p>
+    <label class="check"><input type="checkbox" id="agree"><span><a href="/terms.html" target="_blank">利用規約</a>(${esc(rules.termsVersion)}版)と<a href="/privacy.html" target="_blank">プライバシーポリシー</a>に同意します</span></label>
+    <div class="row"><button class="main">登録する</button><button type="button" id="out">やめる</button></div>
+    <p class="msg" id="m"></p></form></section>`;
+  $("#out").onclick = logout;
+  $("#f").onsubmit = async e => {
+    e.preventDefault();
+    if (!$("#agree").checked) return msg($("#m"), "利用規約とプライバシーポリシーへの同意が必要です。");
+    const b = e.target.querySelector(".main"); b.disabled = true;
+    try { await api("/api/reader/register", "POST", { name: $("#name").value, agree: true }); location.replace(to || "/account/"); }
+    catch (err) { msg($("#m"), err.message); b.disabled = false; }
+  };
+}
+
+function viewAccount(reader, rules) {
+  $("#v").innerHTML = `<section><h2>表示名</h2><form id="f">
+    <label for="name">表示名(${rules.nameMax}文字まで)</label>
+    <input type="text" id="name" maxlength="${rules.nameMax}" value="${esc(reader.name)}" required autocomplete="nickname">
+    <div class="row"><button class="main">保存する</button></div><p class="msg" id="m"></p></form></section>
+    <section><h2>ログアウト</h2><div class="row"><button id="out">この端末からログアウト</button></div></section>
+    <section><h2>退会</h2>
+    <p>アカウントの情報と、これまでの「いいね」をすべて消します。元に戻せません。端末の中のお気に入りと読んだ位置は残ります。</p>
+    <div class="row"><button class="del" id="del">退会する</button></div><p class="msg" id="md"></p></section>`;
+  $("#f").onsubmit = async e => {
+    e.preventDefault();
+    try { const r = await api("/api/reader/me", "PATCH", { name: $("#name").value }); $("#name").value = r.name; msg($("#m"), "保存しました。", true); }
+    catch (err) { msg($("#m"), err.message); }
+  };
+  $("#out").onclick = logout;
+  $("#del").onclick = async e => {
+    if (!confirm("退会します。アカウントの情報といいねはすべて消え、元に戻せません。よろしいですか?")) return;
+    e.target.disabled = true;
+    try { await api("/api/reader/me", "DELETE", { confirm: true }); history.replaceState(null, "", "/account/"); viewLogin(); msg($("#err"), "退会しました。ご利用ありがとうございました。", true); }
+    catch (err) { msg($("#md"), err.message); e.target.disabled = false; }
+  };
+}
+
+async function logout() {
+  try { await api("/api/auth/logout", "POST"); location.replace("/account/"); }
+  catch (err) { msg($("#err"), err.message); }
+}
+
+(async () => {
+  try {
+    const r = await api("/api/reader/me");
+    if (!r.ready) $("#v").innerHTML = `<section><p>ログインは準備中です。作品は、ログインなしでお読みいただけます。</p></section>`;
+    else if (!r.signed_in) viewLogin();
+    else if (!r.reader) viewRegister(r.rules);
+    else if (r.reader.status !== "active") { $("#v").innerHTML = `<section><div class="row"><button id="out">ログアウト</button></div></section>`; $("#out").onclick = logout; msg($("#err"), ERR.suspended); }
+    else viewAccount(r.reader, r.rules);
+  } catch (err) { $("#v").innerHTML = ""; msg($("#err"), err.message); }
+})();
+</script>
+</body>
+</html>

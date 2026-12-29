@@ -52,6 +52,13 @@ h1,h2,.title{font-family:"Dela Gothic One","Noto Sans JP",sans-serif;font-weight
 /* リーダー上部のお気に入り・共有ボタン */
 .rbar .icon{font-size:18px;padding:4px 8px}
 .rbar .icon[aria-pressed="true"]{color:#e0a800}
+/* いいね(♡/♥)。リーダーの上部のバーと、話の最後に出す */
+.rbar .like{font-size:14px;white-space:nowrap}
+.likebtn{display:inline-block;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:99px;padding:10px 20px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.like[aria-pressed="true"],.likebtn[aria-pressed="true"]{color:#e0245e}
+.likebtn[aria-pressed="true"]{border-color:#e0245e}
+.end .lk{margin-bottom:24px}
+.end .lk[hidden]{display:none}
 /* 一覧の下の規約リンク */
 .legal{display:flex;justify-content:center;flex-wrap:wrap;gap:4px 16px;padding:8px 16px 20px;font-size:12px}
 .legal a{color:var(--sub)}
@@ -134,7 +141,7 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
       <div class="cont" id="cont" hidden></div>
       <div class="grid" id="grid"></div>
       <!-- 一覧の一番下に規約ページへのリンクを置く(ページは legal.css を使う別ファイル) -->
-      <div class="legal"><a href="/terms.html">利用規約</a><a href="/privacy.html">プライバシーポリシー</a><a href="/takedown.html">削除依頼</a><a href="/guide.html">作者向けの案内</a></div>
+      <div class="legal"><a href="/terms.html">利用規約</a><a href="/privacy.html">プライバシーポリシー</a><a href="/takedown.html">削除依頼</a><a href="/guide.html">作者向けの案内</a><a href="/account/">アカウント</a></div>
     </div>
   </section>
   <section class="screen" id="s-feed">
@@ -142,8 +149,8 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
     <div id="feed"></div>
   </section>
   <div id="reader">
-    <!-- 上部のバー: 戻る / 作品名 / お気に入り(☆★) / 共有(実データの作品だけ表示) -->
-    <div class="rbar"><button id="rback">← 戻る</button><div class="rt" id="rtitle"></div><button class="icon" id="rfav" aria-pressed="false" aria-label="お気に入り">☆</button><button class="icon" id="rshare" aria-label="共有">⤴</button></div>
+    <!-- 上部のバー: 戻る / 作品名 / いいね(♡♥。読者のログインが使えるときだけ表示) / お気に入り(☆★) / 共有(実データの作品だけ表示) -->
+    <div class="rbar"><button id="rback">← 戻る</button><div class="rt" id="rtitle"></div><button class="like" data-like aria-pressed="false" aria-label="いいね" hidden>♡</button><button class="icon" id="rfav" aria-pressed="false" aria-label="お気に入り">☆</button><button class="icon" id="rshare" aria-label="共有">⤴</button></div>
     <div class="rbody" id="rbody"></div>
     <!-- 下部のバー: 前の話 / いま読んでいる話の番号 / 次の話。中身は openReader() が入れる -->
     <div class="rnav"><button id="rprev">‹ 前の話</button><div class="rep" id="rep"></div><button id="rnext">次の話 ›</button></div>
@@ -250,17 +257,19 @@ function notifyImgFailed(){
     showToast("画像が読み込めません。ネットワーク環境をご確認ください。",true);
   },500);
 }
-// 通知を出す。retry が true のときだけ「再試行」ボタンを見せる(画像の断念用)。6秒で自動的に消える
-function showToast(msg,retry=false){
+// 通知を出す。action が true なら「再試行」ボタン(画像の断念用)、{label,run} ならそのボタンを見せる。6秒で自動的に消える
+function showToast(msg,action=false){
+  const b=$("#toast-retry");
   $("#toast-msg").textContent=msg;
-  $("#toast-retry").hidden=!retry;
+  b.hidden=!action;
+  b.textContent=action&&action.label||"再試行";
+  b.onclick=action&&action.run||retryFailedImgs;
   $("#toast").classList.add("on");
   clearTimeout(toastTimer);
   toastTimer=setTimeout(hideToast,6000);
 }
 function hideToast(){clearTimeout(toastTimer);$("#toast").classList.remove("on")}
 // ($ はこの下で定義されるため、ここでは document.querySelector を直接使う)
-document.querySelector("#toast-retry").onclick=retryFailedImgs;
 document.querySelector("#toast-close").onclick=hideToast;
 // 表紙: 実データは cover 画像、ダミーはSVG
 const coverHtml=w=>REAL?img(w.cover,w.title+" 表紙"):art(w,0,true);
@@ -372,7 +381,7 @@ function openReader(id,ep=0,page=0,fromHistory=false){
     for(let p=0;p<8;p++)h+=`<div class="pg">${art(w,p%5+1)}</div>`;
     end=`<p>第1話はここまで。次のおすすめ:</p><button class="btn" data-next="${next.id}">${esc(next.title)}を読む</button>`;
   }
-  $("#rbody").innerHTML=h+`<div class="end">${end}</div>`;$("#rbody").scrollTop=0;
+  $("#rbody").innerHTML=h+`<div class="end"><div class="lk" hidden><button class="likebtn" data-like aria-pressed="false"></button></div>${end}</div>`;$("#rbody").scrollTop=0;
   // 下部のバー: いま開いている作品と話を覚えておき、前後の話があるかでボタンを押せる/押せないにする
   // (ダミー作品は第1話しかないので、どちらも押せない)
   const count=REAL?w.episodes.length:1;
@@ -383,6 +392,7 @@ function openReader(id,ep=0,page=0,fromHistory=false){
   // 上部のバー: お気に入りの状態と、共有ボタン(作品ページがある実データだけ表示)
   updateFavBtn();
   $("#rshare").hidden=!REAL;
+  loadLike();
   // ブラウザの履歴に「リーダーを開いた」を記録する。スマホの戻る操作でリーダーが閉じるようにするため。
   // 実データはアドレスも /?w=作品&ep=話 にして、そのまま共有・再読み込みできるようにする
   if(!fromHistory){
@@ -469,6 +479,54 @@ function updateFavBtn(){
   $("#rfav").setAttribute("aria-pressed",on);
 }
 $("#rfav").onclick=()=>{toggleFav(WORKS[reading.id]);updateFavBtn()};
+
+// ===== いいね(段階3) =====
+// お気に入り(☆)はこの端末の中だけの記録。いいね(♡)はログインした人がサーバーに記録し、数が全員に見える。
+// API は無料枠(1日10万回)があるので、一覧や発見では呼ばず、作品を開いたときに1作品1回だけ呼ぶ。
+// ログインの準備ができていないときや通信できないときは、ボタンを出さない(読むのには影響しない)
+const likes=new Map(); // slug → {likes,liked,signed_in}
+async function loadLike(){
+  const slug=REAL&&WORKS[reading.id].slug;
+  showLike();
+  if(!slug||likes.has(slug))return;
+  try{
+    const res=await fetch(`/api/reader/works/${encodeURIComponent(slug)}`,{credentials:"same-origin"});
+    if(!res.ok||!(res.headers.get("content-type")||"").includes("json"))return;
+    const r=await res.json();
+    if(r.ready){likes.set(slug,r);showLike()}
+  }catch(e){/* 通信できないときは出さないまま */}
+}
+// いま開いている作品のいいねを、2か所のボタンに表示する
+function showLike(){
+  const r=REAL?likes.get(WORKS[reading.id].slug):null;
+  document.querySelectorAll("#reader [data-like]").forEach(b=>{
+    const end=b.classList.contains("likebtn");
+    (end?b.parentElement:b).hidden=!r;
+    if(!r)return;
+    b.setAttribute("aria-pressed",r.liked);
+    b.textContent=`${r.liked?"♥":"♡"} ${end?"いいね ":""}${r.likes}`;
+    b.setAttribute("aria-label",`いいね ${r.likes}件`);
+  });
+}
+let liking=false;
+async function toggleLike(){
+  const w=WORKS[reading.id],r=likes.get(w.slug);
+  if(!r||liking)return;
+  // back=1 を付けておくと、ログインから戻ったときに読んでいたページから開く
+  const login=()=>{saveProgress(currentPage());location.href="/account/?to="+encodeURIComponent(`/?w=${w.slug}&ep=${w.episodes[reading.ep].no}&back=1`)};
+  const ask=()=>showToast("いいねをするには、ログインが必要です。",{label:"ログイン",run:login});
+  if(!r.signed_in)return ask();
+  liking=true;
+  try{
+    const res=await fetch(`/api/reader/works/${encodeURIComponent(w.slug)}/like`,{method:r.liked?"DELETE":"PUT",credentials:"same-origin"});
+    const b=await res.json().catch(()=>({}));
+    if(res.ok){r.liked=b.liked;r.likes=b.likes;showLike()}
+    else if(res.status===401){r.signed_in=false;r.liked=false;showLike();ask()}
+    else showToast(b.error||"いいねを記録できませんでした。");
+  }catch(e){showToast("通信できませんでした。")}
+  finally{liking=false}
+}
+$("#reader").addEventListener("click",e=>{if(e.target.closest("[data-like]"))toggleLike()});
 // 共有: 作品ページ(/w/作品/)のURLを共有する。作品ページには X などのカード用の情報(表紙と作品名)が入っている。
 // スマホは端末の共有メニュー、使えないブラウザではリンクをコピーする
 $("#rshare").onclick=async()=>{
@@ -529,7 +587,8 @@ function openFromUrl(){
   if(!slug)return;
   // 再読み込みのときは、リーダーを開いたときの履歴(openReader が入れたもの)が残っている。
   // リンクから新しく来たときは残っていないので、指定された話を先頭から開く
-  const reloaded=!!(history.state&&history.state.reader);
+  // ログインから戻ったとき(back=1)も、読んでいたページから開く
+  const reloaded=!!(history.state&&history.state.reader)||q.get("back")==="1";
   // 履歴の土台を一覧(/)にしておく。こうしないと、リーダーで「戻る」を押したときにサイトの外へ出てしまう
   history.replaceState(null,"","/");
   const w=REAL&&WORKS.find(x=>x.slug===slug);
