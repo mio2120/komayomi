@@ -134,5 +134,15 @@ export function sniffImage(buf) {
   return null;
 }
 
+// R2 の画像をまとめて消す(1回に1000個まで)。D1 の記録を消した後に呼ぶ。
+// 失敗しても画像が非公開の置き場に残るだけなので、操作そのものは成功として扱い、ログに残す
+export async function deleteImages(env, keys) {
+  try {
+    for (let i = 0; i < keys.length; i += 1000) await env.BUCKET.delete(keys.slice(i, i + 1000));
+  } catch (e) {
+    console.error("R2 の画像を消せませんでした", keys.length, String(e && e.message));
+  }
+}
+
 // R2 のキーの末尾(ランダムな部分)。画像の URL に付けて、差し替えたらブラウザが取り直すようにする
 export const keyVersion = key => String(key).split("/").pop().split(".")[0].slice(0, 8);

@@ -13,6 +13,7 @@ input[type=text],textarea,select{width:100%;font:inherit;font-size:16px;padding:
 textarea{min-height:90px}
 button,.btn{font:inherit;font-size:14px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-block}
 button.main{background:var(--acc);border-color:var(--acc);color:#fff}
+button.del{color:#d33;border-color:#d33}
 button:disabled{opacity:.5;cursor:default}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
 .check{display:flex;gap:8px;align-items:flex-start;color:var(--ink);font-size:14px;margin:8px 0}
@@ -205,7 +206,16 @@ async function viewWork(v, id) {
       : `<p class="note">まだ話がありません。</p>`}
     ${w.status !== "withdrawn" ? `<form id="fe"><label>新しい話のタイトル</label><input type="text" name="title" maxlength="${R.limits.title}" placeholder="例:はじまりの手紙" required>
       <div class="row"><button class="main">話を追加</button></div><p class="msg" id="me2"></p></form>` : ""}
-    </section>`;
+    </section>
+    ${w.status === "draft" && !w.submitted_at ? `<section><h2>作品を削除する</h2>
+      <p class="note">作品の情報と、すべての話・画像を消します。元に戻せません。一度でも審査に出した作品は削除できません。</p>
+      <div class="row"><button class="del" id="delw">この作品を削除</button></div><p class="msg" id="md"></p></section>` : ""}`;
+  if ($("#delw")) $("#delw").onclick = async e => {
+    if (!confirm(`作品「${w.title}」を、${w.episodes.length}話分の画像ごと削除します。元に戻せません。よろしいですか?`)) return;
+    const b = e.target; b.disabled = true;
+    try { await api(`/api/studio/works/${id}`, { method: "DELETE" }); location.hash = "#/"; }
+    catch (err) { msg($("#md"), err.message); b.disabled = false; }
+  };
   if (editable) $("#f").onsubmit = async e => {
     e.preventDefault();
     const f = e.target, b = f.querySelector("button"); b.disabled = true;
@@ -251,8 +261,18 @@ async function viewEpisode(v, id) {
       <p>審査に出すと、結果が出るまで画像やタイトルは直せません。差し戻しになったら、直してもう一度出せます。</p>
       <p class="statement">${esc(R.submitStatement)}</p>
       <label class="check"><input type="checkbox" id="agree"><span>上の内容を確認し、すべて当てはまります(<a href="/terms.html" target="_blank">利用規約</a> ${esc(R.termsVersion)}版)</span></label>
-      <div class="row"><button class="main" id="submit" ${pages.length ? "" : "disabled"}>審査に出す</button></div><p class="msg" id="ms"></p></section>` : ""}`;
+      <div class="row"><button class="main" id="submit" ${pages.length ? "" : "disabled"}>審査に出す</button></div><p class="msg" id="ms"></p></section>
+    <section><h2>話を削除する</h2>
+      <p class="note">${ep.is_last ? "この話のタイトルと画像を消します。元に戻せません。" : "後ろに話があるため、この話は削除できません。最後の話から順に削除してください。"}</p>
+      <div class="row"><button class="del" id="dele" ${ep.is_last ? "" : "disabled"}>この話を削除</button></div><p class="msg" id="md"></p></section>` : ""}`;
   if (!ed) return;
+
+  $("#dele").onclick = async e => {
+    if (!confirm(`第${ep.ep_no}話「${ep.title}」を、画像${pages.length}枚ごと削除します。元に戻せません。よろしいですか?`)) return;
+    const b = e.target; b.disabled = true;
+    try { await api(`/api/studio/episodes/${id}`, { method: "DELETE" }); location.hash = `#/work/${ep.work_id}`; }
+    catch (err) { msg($("#md"), err.message); b.disabled = false; }
+  };
 
   $("#ft").onsubmit = async e => {
     e.preventDefault();

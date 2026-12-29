@@ -19,8 +19,12 @@ export async function onRequestGet({ env, params }) {
       env.DB.prepare("SELECT id, page_no, r2_key, width, height, bytes FROM pages WHERE episode_id = ? ORDER BY page_no").bind(id),
       env.DB.prepare(`SELECT terms_version, statement, agreed_at, work_id FROM consents
                       WHERE author_id = ? AND (work_id = ? OR work_id IS NULL) ORDER BY id DESC LIMIT 20`).bind(ep.author_id, ep.work_id),
-      env.DB.prepare(`SELECT actor, action, detail, at FROM audit_log
-                      WHERE target = ? OR target = ? ORDER BY id DESC LIMIT 50`).bind(`episode:${id}`, `work:${ep.work_id}`),
+      // 消した話・作品の番号は次に作ったものに再び使われることがあるので、消した記録より後だけを出す
+      env.DB.prepare(`SELECT actor, action, detail, at FROM audit_log l
+                      WHERE target IN (?, ?)
+                        AND id > COALESCE((SELECT MAX(d.id) FROM audit_log d
+                                           WHERE d.target = l.target AND d.action IN ('delete_episode','delete_work')), 0)
+                      ORDER BY id DESC LIMIT 50`).bind(`episode:${id}`, `work:${ep.work_id}`),
     ]);
     return json({
       episode: { ...ep, ai_used: !!ep.ai_used, links: JSON.parse(ep.links || "{}"), preview_pages: JSON.parse(ep.preview_pages || "[1,2,3]") },

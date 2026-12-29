@@ -14,6 +14,8 @@
 table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
 th{font-size:12px;color:var(--sub);font-weight:400}
+#authors td:first-child{overflow-wrap:anywhere}
+#authors th{white-space:nowrap}
 .empty{color:var(--sub);padding:12px 0}
 label{display:block;font-size:13px;color:var(--sub);margin:10px 0 4px}
 input[type=text],input[type=email]{width:100%;font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)}
@@ -25,6 +27,7 @@ button:disabled{opacity:.5}
 .msg:empty{display:none}
 .msg.err{color:#d33}
 .msg.ok{color:#1a7f37}
+button.sub{background:var(--surface);color:var(--ink);border-color:var(--line);font-size:12px;padding:4px 10px;margin-top:6px;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -71,6 +74,8 @@ button:disabled{opacity:.5}
 <section>
 <h2>作者</h2>
 <div id="authors"><p class="empty">読み込み中…</p></div>
+<p class="msg" id="au-m"></p>
+<p class="note">「停止する」と、その作者は作者ページを使えなくなります。公開中・審査待ちの作品はそのまま残るので、サイトから消すときは作品の取り下げを行ってください。</p>
 </section>
 <p class="note" id="at"></p>
 </div>
@@ -118,13 +123,41 @@ async function loadAuthors() {
     if (!res.ok) { box.innerHTML = `<p class="msg err">${esc(body.error || "読み込めませんでした")}(${res.status}${body.reason ? " / " + esc(body.reason) : ""})</p>`; return; }
     box.innerHTML = body.authors.length
       ? `<table><tr><th>作者</th><th>状態</th><th>作品</th><th>招待日</th></tr>${body.authors.map(a =>
-          `<tr><td>${esc(a.pen_name)}${a.is_minor ? "(未成年)" : ""}<br><span class="note">${esc(a.email)}</span>${a.note ? `<br><span class="note">${esc(a.note)}</span>` : ""}</td><td>${esc(ASTATUS[a.status] || a.status)}</td><td>${a.work_count}</td><td>${esc(jst(a.invited_at))}</td></tr>`).join("")}</table>`
+          `<tr><td>${esc(a.pen_name)}${a.is_minor ? "(未成年)" : ""}<br><span class="note">${esc(a.email)}</span>${a.note ? `<br><span class="note">${esc(a.note)}</span>` : ""}</td><td>${esc(ASTATUS[a.status] || a.status)}${a.status === "suspended" && a.suspend_note ? `<br><span class="note">理由:${esc(a.suspend_note)}</span>` : ""}<br><button class="sub" data-author="${a.id}" data-act="${a.status === "suspended" ? "resume" : "suspend"}" data-name="${esc(a.pen_name)}">${a.status === "suspended" ? "停止を解除" : "停止する"}</button></td><td>${a.work_count}</td><td>${esc(jst(a.invited_at))}</td></tr>`).join("")}</table>`
       : `<p class="empty">まだ招待した作者はいません。</p>`;
   } catch {
     box.innerHTML = `<p class="msg err">通信できませんでした。</p>`;
   }
 }
 loadAuthors();
+
+// 作者の停止と解除。停止のときは理由を聞く(空でもよい。キャンセルなら何もしない)
+$("#authors").onclick = async e => {
+  const b = e.target.closest("[data-author]");
+  if (!b) return;
+  const { author, act, name } = b.dataset, m = $("#au-m"), suspend = act === "suspend";
+  let note = "";
+  if (suspend) {
+    note = prompt(`「${name}」さんを停止します。作者ページが使えなくなります。\n停止の理由(任意。作者には見えません)`, "");
+    if (note === null) return;
+  } else if (!confirm(`「${name}」さんの停止を解除します。よろしいですか?`)) return;
+  b.disabled = true;
+  try {
+    const res = await fetch(`/api/admin/authors/${author}/status`, {
+      method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: act, note }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(`${body.error || "変更できませんでした"}(${res.status}${body.reason ? " / " + body.reason : ""})`);
+    m.className = "msg ok";
+    m.textContent = `「${name}」さん${suspend ? "を停止しました。" : "の停止を解除しました。"}`;
+    loadAuthors();
+  } catch (err) {
+    m.className = "msg err";
+    m.textContent = err.message.startsWith("Failed") ? "通信できませんでした。" : err.message;
+    b.disabled = false;
+  }
+};
 
 $("#inv").onsubmit = async e => {
   e.preventDefault();

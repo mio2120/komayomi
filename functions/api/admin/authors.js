@@ -1,4 +1,4 @@
-// GET  /api/admin/authors … 招待した作者の一覧
+// GET  /api/admin/authors … 招待した作者の一覧(suspend_note は最後に停止したときの理由)
 // POST /api/admin/authors … 作者を招待する。送る内容: { email, pen_name, is_minor, guardian_ok, note }
 //   未成年(is_minor)は、保護者の同意を確認済み(guardian_ok)のときだけ招待できる。
 //   招待したメールアドレスは、Cloudflare Access の「作者ページ」の許可ルールにも運営が追加する(docs/m2-setup.md)
@@ -9,7 +9,9 @@ export async function onRequestGet({ env }) {
   try {
     const rows = await env.DB.prepare(
       `SELECT a.id, a.email, a.pen_name, a.is_minor, a.status, a.invited_at, a.note,
-              (SELECT COUNT(*) FROM works w WHERE w.author_id = a.id) AS work_count
+              (SELECT COUNT(*) FROM works w WHERE w.author_id = a.id) AS work_count,
+              (SELECT l.detail FROM audit_log l WHERE l.target = 'author:' || a.id AND l.action = 'suspend'
+               ORDER BY l.id DESC LIMIT 1) AS suspend_note
        FROM authors a ORDER BY a.id DESC LIMIT 500`,
     ).all();
     return json({ authors: rows.results });

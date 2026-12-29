@@ -297,6 +297,12 @@ function resumeAt(w){
   if(p.page>=pageCount(w,p.ep)-1&&p.ep+1<epCount(w))return {ep:p.ep+1,page:0};
   return {ep:p.ep,page:Math.min(p.page,pageCount(w,p.ep)-1)};
 }
+// 記録が同じ話のものなら、そのページ(0始まり)を返す。違う話や記録なしなら 0。
+// 再読み込みや「進む」でリーダーを開き直すとき、先頭に戻って記録まで上書きされるのを防ぐ
+function savedPage(w,ep){
+  const p=store.prog[wkey(w)];
+  return p&&p.ep===ep?Math.min(p.page,pageCount(w,ep)-1):0;
+}
 const epLabel=(w,ep)=>REAL?w.episodes[ep].title:"第1話";
 
 let genre="すべて";
@@ -492,7 +498,7 @@ $("#rback").onclick=()=>{if(history.state&&history.state.reader)history.back();e
 // スマホの戻る/進む操作: 履歴がリーダーでなくなったら閉じ、リーダーの履歴に進んだら開き直す
 window.addEventListener("popstate",e=>{
   const st=e.state;
-  if(st&&st.reader&&WORKS[st.id])openReader(st.id,st.ep,0,true);
+  if(st&&st.reader&&WORKS[st.id])openReader(st.id,st.ep,savedPage(WORKS[st.id],st.ep),true);
   else if($("#reader").classList.contains("on"))hideReader();
 });
 // 下部のバーの「前の話」「次の話」: 同じ作品の1つ前/後の話を先頭から開く(押せないときは disabled で反応しない)
@@ -521,12 +527,15 @@ $("#t-feed").onclick=()=>tab("feed");
 function openFromUrl(){
   const q=new URLSearchParams(location.search),slug=q.get("w");
   if(!slug)return;
+  // 再読み込みのときは、リーダーを開いたときの履歴(openReader が入れたもの)が残っている。
+  // リンクから新しく来たときは残っていないので、指定された話を先頭から開く
+  const reloaded=!!(history.state&&history.state.reader);
   // 履歴の土台を一覧(/)にしておく。こうしないと、リーダーで「戻る」を押したときにサイトの外へ出てしまう
   history.replaceState(null,"","/");
   const w=REAL&&WORKS.find(x=>x.slug===slug);
   if(!w){showToast("作品が見つかりませんでした。公開が終了した可能性があります。");return}
   const no=parseInt(q.get("ep"),10),ep=w.episodes.findIndex(e=>e.no===no);
-  if(ep>=0)openReader(w.id,ep);
+  if(ep>=0)openReader(w.id,ep,reloaded?savedPage(w,ep):0);
   else{const r=resumeAt(w);r?openReader(w.id,r.ep,r.page):openReader(w.id)}
 }
 if("serviceWorker" in navigator){window.addEventListener("load",()=>{navigator.serviceWorker.register("/sw.js").catch(()=>{})})}
