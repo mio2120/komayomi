@@ -4,9 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>作者向けの案内 | コマ読み</title>
+<meta name="description" content="スマホで無料で読める漫画サイト「コマ読み」の掲載作者を募集しています。著作権は作者のまま、ほかのサイトとの同時掲載も、いつでも取り下げもできます。">
+<!-- 共有用の情報(OGP)。X・LINE などがリンクのカードを作るときに読む -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="コマ読み">
+<meta property="og:title" content="漫画の掲載作者を募集しています|コマ読み">
+<meta property="og:description" content="スマホで無料で読める漫画サイト「コマ読み」の掲載作者を募集しています。著作権は作者のまま、ほかのサイトとの同時掲載も、いつでも取り下げもできます。">
+<meta property="og:url" content="https://komayomi.pages.dev/guide">
+<meta property="og:image" content="https://komayomi.pages.dev/icons/icon-512.png">
+<meta property="og:image:width" content="512">
+<meta property="og:image:height" content="512">
+<meta property="og:image:alt" content="コマ読みのアイコン">
+<meta name="twitter:card" content="summary">
 <meta name="theme-color" content="#2f5bff">
 <link rel="icon" href="/icons/icon-192.png">
 <link rel="stylesheet" href="/legal.css">
+<style>
+/* 応募ボタン。legal.css は端末に古いものが残っていることがあるので、このページに直接書く */
+.apply{display:block;margin:14px 0 8px;padding:12px;border-radius:99px;background:var(--acc);color:#fff;text-align:center;text-decoration:none;font-weight:700}
+.apply[hidden]{display:none}
+@media (prefers-color-scheme:dark){.apply{color:#0e1017}}
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -23,12 +41,17 @@
 <p class="date">2026年12月19日</p>
 
 <section>
-<h2>コマ読みについて</h2>
+<h2>掲載作者を募集しています</h2>
+<p>コマ読みは、スマートフォンで漫画を無料で読めるサービスです。</p>
 <ul>
-  <li>コマ読みは、スマートフォンで漫画を無料で読めるサービスです。掲載は招待制・承認制で、全年齢向けの作品だけを載せています。</li>
-  <li>著作権は作者のままです。ほかのサービスでの発表も自由です。いつでも取り下げを申し出られます。</li>
-  <li>当面の間、掲載に対する報酬はありません。</li>
+  <li><b>著作権は作者のまま</b>です。ほかのサービスでの発表も自由です。</li>
+  <li><b>いつでも取り下げ</b>を申し出られます。</li>
+  <li><b>全年齢向け</b>の作品だけを載せています。AI を使った作品は、そのことを表示すれば掲載できます。</li>
+  <li>当面の間、掲載に対する<b>報酬はありません</b>。</li>
 </ul>
+<!-- リンク先は contact.js の apply。このページの最後で入れる -->
+<a class="apply" id="apply" target="_blank" rel="noopener" hidden>応募する(Google フォーム)</a>
+<p class="note">掲載は招待制・承認制です。応募の内容を確認してから招待します。18歳未満の方は、保護者の同意が必要です。</p>
 </section>
 
 <section>
@@ -101,5 +124,13 @@
 <footer>コマ読み運営</footer>
 </div>
 <script src="/contact.js"></script>
+<script>
+// 応募ボタンのリンク先を入れる。contact.js の apply が空のとき(募集を止めたとき)はボタンを出さない
+{
+  const url = KOMAYOMI_CONTACT.apply.trim();
+  const a = document.getElementById("apply");
+  if (/^https:\/\//.test(url)) { a.href = url; a.hidden = false; }
+}
+</script>
 </body>
 </html>
